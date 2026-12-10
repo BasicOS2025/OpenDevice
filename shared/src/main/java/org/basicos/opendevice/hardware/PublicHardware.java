@@ -14,18 +14,60 @@ public final class PublicHardware {
         catch(Exception e){return "";}
         finally{if(r!=null)try{r.close();}catch(Exception ignored){}}
     }
+    private static final String KGSL="/sys/class/kgsl/kgsl-3d0/";
+    private static final String[] GPU_NAMES={"gpu","mali","3d","gr3d","g3d","dfrgx","kgsl","adreno","gpufreq"};
+    private static final String[] DDR_NAMES={"ddrfreq","ddr","dram","memory-controller","dmc"};
+    private static volatile java.io.File[] devfreqNodes=new java.io.File[0];
+    private static long lastScan=-1;
+    private static synchronized java.io.File[] devfreq(){
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(lastScan<0||now-lastScan>30000){java.io.File[] files=new java.io.File("/sys/class/devfreq").listFiles();devfreqNodes=files==null?new java.io.File[0]:files;lastScan=now;}
+        return devfreqNodes;
+    }
+    private static boolean named(java.io.File f,String[] names){String n=f.getName().toLowerCase(Locale.US);for(String name:names)if(n.equals(name)||n.endsWith("."+name)||n.endsWith("-"+name)||n.startsWith(name+"."))return true;return false;}
+    private static long positive(String path){try{long n=Long.parseLong(read(path));return n>0?n:-1;}catch(Exception e){return -1;}}
+    private static float percent(String value){try{float n=Float.parseFloat(value.replace("%","").trim());return n>=0&&n<=100?n:Float.NaN;}catch(Exception e){return Float.NaN;}}
     public static float gpuLoad(){
-        // Only sources with documented percentage semantics. A missing value is not zero.
-        String s=read("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage");
-        try{float value=Float.parseFloat(s.replace("%","").trim());if(value>=0&&value<=100)return value;}catch(Exception ignored){}
+        float p=percent(read(KGSL+"gpu_busy_percentage"));if(!Float.isNaN(p))return p;
+        // KGSL exposes busy and elapsed counters as a pair.
+        String[] pair=read(KGSL+"gpubusy").split("\\s+");
+        if(pair.length==2)try{long busy=Long.parseLong(pair[0]),total=Long.parseLong(pair[1]);if(total>0&&busy>=0&&busy<=total)return 100f*busy/total;}catch(Exception ignored){}
+        // Only interpret vendor values when their unit is explicit.
+        String mali=read("/sys/class/misc/mali0/device/utilization");if(mali.endsWith("%"))return percent(mali);
         return Float.NaN;
     }
     public static String gpuLoadText(){float value=gpuLoad();return Float.isNaN(value)?NA:String.format(Locale.US,"%.1f%%",value);}
-    public static String gpuClock(){
-        // KGSL and devfreq GPU frequency nodes use Hz; do not guess units on other paths.
-        String[] paths={"/sys/class/kgsl/kgsl-3d0/gpuclk","/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq","/sys/class/devfreq/gpu/cur_freq"};
-        for(String path:paths)try{long hz=Long.parseLong(read(path));if(hz>0)return String.format(Locale.US,"%.1f MHz",hz/1000000.0);}catch(Exception ignored){}
-        return NA;
+    private static String hzText(long hz){return hz>0?String.format(Locale.US,"%.1f MHz",hz/1000000.0):NA;}
+    private static long devfreqHz(String[] names,String field){int checked=0;for(java.io.File node:devfreq()){if(checked++>=128)break;if(named(node,names)){long n=positive(new java.io.File(node,field).getPath());if(n>0)return n;}}return -1;}
+    private static String gpuFrequency(String field){long n=-1;
+        if("cur_freq".equals(field))n=positive(KGSL+"gpuclk");
+        else if("max_freq".equals(field))n=positive(KGSL+"max_gpuclk");
+        if(n<0)n=positive(KGSL+"devfreq/"+field);
+        if(n<0)n=devfreqHz(GPU_NAMES,field);
+        if(n<0&&"cur_freq".equals(field))n=positive("/sys/kernel/tegra_gpu/gpu_rate");
+        return hzText(n);
+    }
+    public static String gpuClock(){return gpuFrequency("cur_freq");}
+    public static void gpuExtras(java.util.Map<String,String> m){
+        m.put("GPU minimum clock",gpuFrequency("min_freq"));m.put("GPU maximum clock",gpuFrequency("max_freq"));
+        String raw=read("/sys/class/misc/mali0/device/clock");if(raw.length()>0&&NA.equals(gpuClock()))m.put("Mali clock (driver raw)",raw);
+        String util=read("/sys/class/misc/mali0/device/utilization");if(util.length()>0&&!util.endsWith("%"))m.put("Mali utilization (driver raw)",util);
+        String tegra=read("/sys/devices/platform/host1x/gk20a.0/load");if(tegra.length()>0)m.put("Tegra load (driver raw)",tegra);
+    }
+    public static void memoryExtras(java.util.Map<String,String> m){
+        String[] fields={"cur_freq","min_freq","max_freq"}, labels={"DDR clock (reported)","DDR minimum clock","DDR maximum clock"};
+        for(int i=0;i<fields.length;i++)m.put(labels[i],hzText(devfreqHz(DDR_NAMES,fields[i])));
+    }
+    private static String tempMilli(String raw){try{long n=Long.parseLong(raw);if(n>=-50000&&n<=200000)return String.format(Locale.US,"%.1f °C",n/1000.0);}catch(Exception ignored){}return NA;}
+    public static void thermalExtras(java.util.Map<String,String> m){
+        int count=0;
+        java.io.File[] zones=new java.io.File("/sys/class/thermal").listFiles();
+        if(zones!=null)for(java.io.File f:zones){if(count>=64)break;if(!f.getName().matches("thermal_zone[0-9]+"))continue;String type=read(new java.io.File(f,"type").getPath());String raw=read(new java.io.File(f,"temp").getPath());if(raw.length()==0)continue;String temp=tempMilli(raw);if(!NA.equals(temp)){m.put("Thermal "+f.getName().substring(12)+(type.length()==0?"":" · "+type),temp);count++;}}
+        java.io.File[] hwmon=new java.io.File("/sys/class/hwmon").listFiles();
+        if(hwmon!=null)for(java.io.File f:hwmon){if(count>=96)break;if(!f.getName().matches("hwmon[0-9]+"))continue;String name=read(new java.io.File(f,"name").getPath());java.io.File[] entries=f.listFiles();if(entries==null)continue;for(java.io.File v:entries){if(count>=96)break;if(!v.getName().matches("temp[0-9]+_input"))continue;String temp=tempMilli(read(v.getPath()));if(NA.equals(temp))continue;String stem=v.getName().replace("_input","");String label=read(new java.io.File(f,stem+"_label").getPath());m.put("HWMON "+f.getName()+" · "+(name.length()==0?"":name+" · ")+(label.length()==0?stem:label),temp);count++;}}
+        // Vendor-specific interfaces have inconsistent units: preserve raw values rather than guess.
+        String[] chips={"BIG","LITTLE","G3D","NPU","ISP","CP"};for(String chip:chips){String raw=read("/sys/devices/platform/10080000."+chip+"/temp");if(raw.length()>0){m.put("Exynos "+chip+" (driver raw)",raw);count++;}}
+        if(count==0)m.put("Thermal sensors",NA);
     }
     public static String designCapacity(){
         // Linux power_supply charge_full_design is microampere-hours, not actual measured capacity.

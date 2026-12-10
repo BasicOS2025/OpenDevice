@@ -94,12 +94,12 @@ public final class MainActivity extends Activity {
         ImageView menu = new ImageView(this);menu.setImageDrawable(MaterialIcons.drawable(this,"MENU",contrast(toolbarColor),24));menu.setScaleType(ImageView.ScaleType.CENTER); menu.setContentDescription("More options");
         toolbar.addView(menu,new LinearLayout.LayoutParams(dp(48),dp(48))); menu.setOnClickListener(this::showMenu);
         HorizontalScrollView tabs = new HorizontalScrollView(this); tabs.setHorizontalScrollBarEnabled(false); tabs.setFillViewport(true);
-        LinearLayout strip = new LinearLayout(this); tabs.addView(strip); root.addView(tabs,new LinearLayout.LayoutParams(-1,dp(48)));
+        LinearLayout strip = new LinearLayout(this); tabs.addView(strip); root.addView(tabs,new LinearLayout.LayoutParams(-1,-2));
         for(int i=0;i<TABS.length;i++) {
-            final int index=i; LinearLayout item=new LinearLayout(this); item.setOrientation(LinearLayout.VERTICAL);
-            TextView t=label(t(TABS[i]),14,MUTED); t.setGravity(Gravity.CENTER); t.setTypeface(null,android.graphics.Typeface.BOLD); t.setPadding(dp(16),0,dp(16),0);
-            item.addView(t,new LinearLayout.LayoutParams(-1,0,1)); View indicator=new View(this); item.addView(indicator,new LinearLayout.LayoutParams(-1,dp(3)));
-            strip.addView(item,new LinearLayout.LayoutParams(-2,-1)); if((visibleMask&(1<<i))==0)item.setVisibility(View.GONE);tabLabels[i]=t; tabLines[i]=indicator;if(icons){t.setCompoundDrawablePadding(dp(2));t.setCompoundDrawablesWithIntrinsicBounds(MaterialIcons.drawable(this,TABS[i],MUTED,18),null,null,null);}
+            final int index=i; LinearLayout item=new LinearLayout(this); item.setOrientation(LinearLayout.VERTICAL);item.setGravity(Gravity.CENTER);
+            TextView t=label(t(TABS[i]),13,MUTED); t.setGravity(Gravity.CENTER); t.setTypeface(null,android.graphics.Typeface.BOLD); t.setPadding(dp(16),dp(6),dp(16),dp(6));t.setSingleLine(true);t.setMinWidth(dp(72));
+            item.addView(t,new LinearLayout.LayoutParams(-2,-2)); View indicator=new View(this); item.addView(indicator,new LinearLayout.LayoutParams(-1,dp(3)));
+            strip.addView(item,new LinearLayout.LayoutParams(-2,-2)); if((visibleMask&(1<<i))==0)item.setVisibility(View.GONE);tabLabels[i]=t; tabLines[i]=indicator;if(icons){t.setCompoundDrawablePadding(dp(3));t.setCompoundDrawablesWithIntrinsicBounds(null,MaterialIcons.drawable(this,TABS[i],MUTED,24),null,null);}
             item.setOnClickListener(v -> select(index)); item.setFocusable(true);
         }
         line(root);
@@ -114,7 +114,7 @@ public final class MainActivity extends Activity {
     private TextView label(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size*textPercent/100f);t.setTextColor(color);return t;}
     private void line(LinearLayout parent){if(!showLines)return;View v=new View(this);v.setBackgroundColor(LINE);parent.addView(v,new LinearLayout.LayoutParams(-1,dp(1)));}
     private void select(int n){
-        selected=n; for(int i=0;i<TABS.length;i++){tabLabels[i].setTextColor(i==n?ACCENT:MUTED);tabLines[i].setBackgroundColor(i==n?ACCENT:Color.TRANSPARENT);tabLabels[i].setSelected(i==n);if(icons)tabLabels[i].setCompoundDrawablesWithIntrinsicBounds(MaterialIcons.drawable(this,TABS[i],i==n?ACCENT:MUTED,18),null,null,null);}
+        selected=n; for(int i=0;i<TABS.length;i++){tabLabels[i].setTextColor(i==n?ACCENT:MUTED);tabLines[i].setBackgroundColor(i==n?ACCENT:Color.TRANSPARENT);tabLabels[i].setSelected(i==n);if(icons)tabLabels[i].setCompoundDrawablesWithIntrinsicBounds(null,MaterialIcons.drawable(this,TABS[i],i==n?ACCENT:MUTED,24),null,null);}
         body.removeAllViews();values.clear();graphs.clear();scroll.scrollTo(0,0);configureSensors();
         if(n==0){TextView h=label(socName(),22,INK);h.setTypeface(null,android.graphics.Typeface.BOLD);h.setPadding(dp(18),dp(20),dp(18),dp(20));body.addView(h);line(body);}
         for(Map.Entry<String,String> e: data().entrySet())if(rowVisible(e.getKey(),e.getValue()))addRow(e.getKey(),e.getValue());
@@ -198,12 +198,12 @@ public final class MainActivity extends Activity {
         LinkedHashMap<String,String> m=new LinkedHashMap<>();
         switch(selected){
             case 0:
-                m.put("SoC",socName());String[] info=HardwareExtras.soc();m.put("CPU microarchitecture",info==null?NA:info[1]);m.put("Process",info==null?NA:info[2]);m.put("CPU utilization",HardwareExtras.percent(extras.sampleCpu()));m.put("GPU utilization",HardwareExtras.percent(extras.sampleGpu()));m.put("GPU clock",PublicHardware.gpuClock());m.put("Governor",read("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"));m.put("CPU cores",String.valueOf(coreCount()));m.put("ABI",android.text.TextUtils.join(", ",Build.SUPPORTED_ABIS));m.put("Hardware",clean(Build.HARDWARE));
+                m.put("SoC",socName());String[] info=HardwareExtras.soc();m.put("CPU microarchitecture",info==null?NA:info[1]);m.put("Process",info==null?NA:info[2]);m.put("CPU utilization",HardwareExtras.percent(extras.sampleCpu()));m.put("GPU utilization",HardwareExtras.percent(extras.sampleGpu()));m.put("GPU clock",PublicHardware.gpuClock());PublicHardware.gpuExtras(m);m.put("Governor",read("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"));m.put("CPU cores",String.valueOf(coreCount()));m.put("ABI",android.text.TextUtils.join(", ",Build.SUPPORTED_ABIS));m.put("Hardware",clean(Build.HARDWARE));
                 for(int i=0;i<coreCount();i++){String base="/sys/devices/system/cpu/cpu"+i+"/cpufreq/";m.put("CPU "+i,mhz(base+"scaling_cur_freq"));m.put("CPU "+i+" max",mhz(base+"cpuinfo_max_freq"));}
                 m.put("GPU vendor",gpu[0]);m.put("GPU renderer",gpu[1]);m.put("OpenGL ES",gpu[2]);break;
             case 1:
                 DisplayMetrics d=getResources().getDisplayMetrics();ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);ActivityManager.MemoryInfo mem=new ActivityManager.MemoryInfo();am.getMemoryInfo(mem);
-                m.put("Manufacturer",clean(Build.MANUFACTURER));m.put("Brand",clean(Build.BRAND));m.put("Model",clean(Build.MODEL));m.put("Device",clean(Build.DEVICE));m.put("Board",clean(Build.BOARD));m.put("Display (app area)",d.widthPixels+" × "+d.heightPixels);m.put("Density",d.densityDpi+" dpi");m.put("Refresh rate",String.format(Locale.US,"%.1f Hz",getWindowManager().getDefaultDisplay().getRefreshRate()));m.put("Total RAM",mib(mem.totalMem));m.put("Available RAM",mib(mem.availMem));break;
+                m.put("Manufacturer",clean(Build.MANUFACTURER));m.put("Brand",clean(Build.BRAND));m.put("Model",clean(Build.MODEL));m.put("Device",clean(Build.DEVICE));m.put("Board",clean(Build.BOARD));m.put("Display (app area)",d.widthPixels+" × "+d.heightPixels);m.put("Density",d.densityDpi+" dpi");m.put("Refresh rate",String.format(Locale.US,"%.1f Hz",getWindowManager().getDefaultDisplay().getRefreshRate()));m.put("Total RAM",mib(mem.totalMem));m.put("Available RAM",mib(mem.availMem));PublicHardware.memoryExtras(m);break;
             case 2:
                 m.put("Android version",clean(Build.VERSION.RELEASE));m.put("API level",String.valueOf(Build.VERSION.SDK_INT));m.put("Security patch",clean(Build.VERSION.SECURITY_PATCH));m.put("Build ID",clean(Build.ID));m.put("Kernel",clean(System.getProperty("os.version")));m.put("Architecture",clean(System.getProperty("os.arch")));m.put("Build type",clean(Build.TYPE));m.put("SELinux mode",PublicHardware.selinux());platform.append(PlatformDetails.SYSTEM,m);m.put("Uptime",android.os.SystemClock.elapsedRealtime()/60000+" min");break;
             case 3:
@@ -218,7 +218,7 @@ public final class MainActivity extends Activity {
                 try{StatFs fs=new StatFs(Environment.getDataDirectory().getPath());m.put("Data volume total",mib(fs.getTotalBytes()));m.put("Data volume free",mib(fs.getAvailableBytes()));}catch(Exception e){m.put("Data volume",NA);}break;
             case 6:
                 if(Build.VERSION.SDK_INT>=29){android.os.PowerManager pm=(android.os.PowerManager)getSystemService(POWER_SERVICE);int status=pm.getCurrentThermalStatus();String[] names={"None","Light","Moderate","Severe","Critical","Emergency","Shutdown"};m.put("Thermal status",status>=0&&status<names.length?names[status]:NA);}else m.put("Thermal status",NA);
-                m.put("CPU temperature", "Not exposed by public Android API");break;
+                PublicHardware.thermalExtras(m);break;
             case 7:
                 m.put("GPU vendor",gpu[0]);m.put("GPU renderer",gpu[1]);m.put("OpenGL ES",gpu[2]);m.put("Declared OpenGL ES",((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getDeviceConfigurationInfo().getGlEsVersion());HardwareExtras.graphics(this,m);break;
             case 8: m.put("Tests","Manual diagnostics");break;
