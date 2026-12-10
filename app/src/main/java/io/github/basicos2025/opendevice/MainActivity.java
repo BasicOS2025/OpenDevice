@@ -40,7 +40,10 @@ public final class MainActivity extends Activity {
     private static final String NA = "Unavailable";
     private static final int PURPLE = 0xff6200ee;
     private int INK=0xff3700b3, LINE=0xffdddddd, FG=Color.BLACK, BG=Color.WHITE, MUTED=0xff666666, ACCENT=PURPLE;
-    private boolean dark, tr;
+    private boolean dark, tr, compact, showGraphs, hideUnknown, autoRefresh, showLines;
+    private int refreshMs, textPercent, toolbarColor, visibleMask, startTab;
+    private java.util.Set<String> hiddenRows;
+    private android.content.SharedPreferences prefs;
     private boolean resumed;
     private final HardwareExtras extras=new HardwareExtras();
     private final Map<Integer,String> readings=new java.util.HashMap<>();
@@ -57,27 +60,28 @@ public final class MainActivity extends Activity {
     private int selected = 0;
     private String[] gpu = {NA, NA, NA};
     private final Runnable refresh = new Runnable() {
-        @Override public void run() { updateValues(); handler.postDelayed(this, 2000); }
+        @Override public void run() { updateValues(); if(autoRefresh)handler.postDelayed(this, refreshMs); }
     };
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        dark=getPreferences(0).getBoolean("dark",false); tr=getPreferences(0).getBoolean("turkish","tr".equals(Locale.getDefault().getLanguage()));
+        prefs=getPreferences(0);dark=prefs.getBoolean("dark",false);tr=prefs.getBoolean("turkish","tr".equals(Locale.getDefault().getLanguage()));
+        compact=prefs.getBoolean("compact",false);showGraphs=prefs.getBoolean("graphs",true);hideUnknown=prefs.getBoolean("hideUnknown",false);autoRefresh=prefs.getBoolean("auto",true);showLines=prefs.getBoolean("lines",true);refreshMs=prefs.getInt("interval",2000);textPercent=prefs.getInt("textPercent",100);toolbarColor=prefs.getInt("color",PURPLE);visibleMask=prefs.getInt("tabs",511);if(visibleMask==0)visibleMask=1;startTab=prefs.getInt("startTab",0);hiddenRows=new java.util.HashSet<>(prefs.getStringSet("hiddenRows",java.util.Collections.emptySet()));
         if(dark){BG=Color.BLACK;FG=0xffeeeeee;INK=0xffc9a7ff;LINE=0xff303030;MUTED=0xffaaaaaa;ACCENT=0xffbb86fc;setTheme(android.R.style.Theme_Material_NoActionBar);}
-        getWindow().setNavigationBarColor(BG);getWindow().getDecorView().setSystemUiVisibility(!dark&&Build.VERSION.SDK_INT>=26?View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0);
-        if (state != null) selected = Math.max(0, Math.min(TABS.length - 1, state.getInt("tab")));
+        if(toolbarColor!=PURPLE){ACCENT=dark?blend(toolbarColor,Color.WHITE,.45f):toolbarColor;INK=dark?ACCENT:blend(toolbarColor,Color.BLACK,.3f);}getWindow().setStatusBarColor(blend(toolbarColor,Color.BLACK,.25f));getWindow().setNavigationBarColor(BG);getWindow().getDecorView().setSystemUiVisibility(!dark&&Build.VERSION.SDK_INT>=26?View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0);
+        selected=state==null?startTab:state.getInt("tab");if(selected<0||selected>=TABS.length||(visibleMask&(1<<selected))==0)selected=Integer.numberOfTrailingZeros(visibleMask);
         root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(BG);
         setContentView(root);
         if (Build.VERSION.SDK_INT >= 35) root.setOnApplyWindowInsetsListener((v, insets) -> {
             android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             v.setPadding(bars.left,bars.top,bars.right,bars.bottom); return insets;
         });
-        LinearLayout toolbar = new LinearLayout(this); toolbar.setGravity(Gravity.CENTER_VERTICAL); toolbar.setBackgroundColor(PURPLE);
+        LinearLayout toolbar = new LinearLayout(this); toolbar.setGravity(Gravity.CENTER_VERTICAL); toolbar.setBackgroundColor(toolbarColor);
         toolbar.setPadding(dp(12),0,dp(8),0); root.addView(toolbar, new LinearLayout.LayoutParams(-1,dp(56)));
         ImageView logo = new ImageView(this); logo.setImageResource(R.drawable.ic_device); toolbar.addView(logo,new LinearLayout.LayoutParams(dp(34),dp(34)));
-        TextView title = label("OpenDevice",24,Color.WHITE); title.setTypeface(null,1); title.setPadding(dp(8),0,0,0);
+        TextView title = label("OpenDevice",24,contrast(toolbarColor)); title.setTypeface(null,1); title.setPadding(dp(8),0,0,0);
         toolbar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        TextView menu = label("⋮",28,Color.WHITE); menu.setGravity(Gravity.CENTER); menu.setContentDescription("More options");
+        TextView menu = label("⋮",28,contrast(toolbarColor)); menu.setGravity(Gravity.CENTER); menu.setContentDescription("More options");
         toolbar.addView(menu,new LinearLayout.LayoutParams(dp(48),dp(48))); menu.setOnClickListener(this::showMenu);
         HorizontalScrollView tabs = new HorizontalScrollView(this); tabs.setHorizontalScrollBarEnabled(false); tabs.setFillViewport(true);
         LinearLayout strip = new LinearLayout(this); tabs.addView(strip); root.addView(tabs,new LinearLayout.LayoutParams(-1,dp(48)));
@@ -85,7 +89,7 @@ public final class MainActivity extends Activity {
             final int index=i; LinearLayout item=new LinearLayout(this); item.setOrientation(LinearLayout.VERTICAL);
             TextView t=label(t(TABS[i]),14,MUTED); t.setGravity(Gravity.CENTER); t.setTypeface(null,1); t.setPadding(dp(16),0,dp(16),0);
             item.addView(t,new LinearLayout.LayoutParams(-1,0,1)); View indicator=new View(this); item.addView(indicator,new LinearLayout.LayoutParams(-1,dp(3)));
-            strip.addView(item,new LinearLayout.LayoutParams(-2,-1)); tabLabels[i]=t; tabLines[i]=indicator;
+            strip.addView(item,new LinearLayout.LayoutParams(-2,-1)); if((visibleMask&(1<<i))==0)item.setVisibility(View.GONE);tabLabels[i]=t; tabLines[i]=indicator;
             item.setOnClickListener(v -> select(index)); item.setFocusable(true);
         }
         line(root);
@@ -94,20 +98,20 @@ public final class MainActivity extends Activity {
         gpu=readGpu(); select(selected);
     }
     @Override protected void onSaveInstanceState(Bundle state){ state.putInt("tab",selected); super.onSaveInstanceState(state); }
-    @Override protected void onResume(){ super.onResume(); resumed=true;configureSensors();handler.removeCallbacks(refresh); handler.post(refresh); }
+    @Override protected void onResume(){ super.onResume(); resumed=true;if(selected==4)select(selected);else configureSensors();handler.removeCallbacks(refresh); handler.post(refresh); }
     @Override protected void onPause(){ resumed=false;configureSensors();handler.removeCallbacks(refresh); super.onPause(); }
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
-    private TextView label(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);return t;}
-    private void line(LinearLayout parent){View v=new View(this);v.setBackgroundColor(LINE);parent.addView(v,new LinearLayout.LayoutParams(-1,dp(1)));}
+    private TextView label(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size*textPercent/100f);t.setTextColor(color);return t;}
+    private void line(LinearLayout parent){if(!showLines)return;View v=new View(this);v.setBackgroundColor(LINE);parent.addView(v,new LinearLayout.LayoutParams(-1,dp(1)));}
     private void select(int n){
         selected=n; for(int i=0;i<TABS.length;i++){tabLabels[i].setTextColor(i==n?ACCENT:MUTED);tabLines[i].setBackgroundColor(i==n?ACCENT:Color.TRANSPARENT);tabLabels[i].setSelected(i==n);}
         body.removeAllViews();values.clear();graphs.clear();scroll.scrollTo(0,0);configureSensors();
         if(n==0){TextView h=label(socName(),22,INK);h.setTypeface(null,1);h.setPadding(dp(18),dp(20),dp(18),dp(20));body.addView(h);line(body);}
-        for(Map.Entry<String,String> e: data().entrySet())addRow(e.getKey(),e.getValue());
-        if(n==0){addGraph("CPU utilization",100);addGraph("GPU utilization",100);} if(n==3){addGraph("Battery level",100);addGraph("Battery temperature (°C)",60);} if(n==8) addTests();
+        for(Map.Entry<String,String> e: data().entrySet())if(rowVisible(e.getKey(),e.getValue()))addRow(e.getKey(),e.getValue());
+        if(showGraphs&&n==0){addGraph("CPU utilization",100);addGraph("GPU utilization",100);} if(showGraphs&&n==3){addGraph("Battery level",100);addGraph("Battery temperature (°C)",60);} if(n==8) addTests();
     }
     private void addRow(String key,String value){
-        LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(dp(16),dp(9),dp(16),dp(9));r.setMinimumHeight(dp(44));
+        LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(dp(16),dp(compact?4:9),dp(16),dp(compact?4:9));r.setMinimumHeight(dp(compact?32:44));
         TextView k=label(t(key),16,FG);TextView v=label(t(value),16,INK);v.setTextIsSelectable(true);
         r.addView(k,new LinearLayout.LayoutParams(0,-2,45));r.addView(v,new LinearLayout.LayoutParams(0,-2,55));body.addView(r);line(body);values.put(key,v);
     }
@@ -122,7 +126,36 @@ public final class MainActivity extends Activity {
         action("Display test",()->{android.app.Dialog d=new android.app.Dialog(this,android.R.style.Theme_Black_NoTitleBar_Fullscreen);View v=new View(this);int[] colors={Color.RED,Color.GREEN,Color.BLUE,Color.WHITE,Color.BLACK};int[] i={0};v.setBackgroundColor(colors[0]);v.setContentDescription(t("Tap to change color; last tap closes"));v.setOnClickListener(w->{if(++i[0]>=colors.length)d.dismiss();else v.setBackgroundColor(colors[i[0]]);});d.setContentView(v);d.show();});
         action("Touch test",()->{android.app.Dialog d=new android.app.Dialog(this,android.R.style.Theme_Black_NoTitleBar_Fullscreen);HardwareExtras.Touch v=new HardwareExtras.Touch(this);d.setContentView(v);d.show();});
     }
-    private void showMenu(View anchor){PopupMenu p=new PopupMenu(this,anchor);p.getMenu().add(0,1,0,t("Refresh"));p.getMenu().add(0,2,1,t("AMOLED theme"));p.getMenu().add(0,3,2,t("Language: Turkish / English"));p.getMenu().add(0,4,3,t("Share report"));p.getMenu().add(0,5,4,t("About"));p.setOnMenuItemClickListener(i->{switch(i.getItemId()){case 1:gpu=readGpu();select(selected);break;case 2:getPreferences(0).edit().putBoolean("dark",!dark).apply();recreate();break;case 3:getPreferences(0).edit().putBoolean("turkish",!tr).apply();recreate();break;case 4:new AlertDialog.Builder(this).setTitle(t("Share report")).setMessage(t("Share the currently visible hardware information with an app you choose?")).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->{StringBuilder out=new StringBuilder("OpenDevice 0.1.0-alpha\n");for(Map.Entry<String,String> e:data().entrySet())out.append(e.getKey()).append(": ").append(e.getValue()).append('\n');Intent send=new Intent(Intent.ACTION_SEND);send.setType("text/plain");send.putExtra(Intent.EXTRA_TEXT,out.toString());startActivity(Intent.createChooser(send,t("Share report")));}).show();break;default:new AlertDialog.Builder(this).setTitle("OpenDevice 0.1.0-alpha").setMessage(t("Open-source Android hardware information. No internet permission or telemetry. Unavailable means the platform did not expose a value.")).setPositiveButton(android.R.string.ok,null).show();}return true;});p.show();}
+    private void showMenu(View anchor){PopupMenu p=new PopupMenu(this,anchor);p.getMenu().add(0,1,0,t("Refresh"));p.getMenu().add(0,2,1,t("AMOLED theme"));p.getMenu().add(0,3,2,t("Language: Turkish / English"));p.getMenu().add(0,4,3,t("Share report"));p.getMenu().add(0,5,4,t("About"));p.getMenu().add(0,6,5,tr?"Özelleştir":"Customize");p.setOnMenuItemClickListener(i->{switch(i.getItemId()){case 6:customize();break;case 1:gpu=readGpu();select(selected);break;case 2:getPreferences(0).edit().putBoolean("dark",!dark).apply();recreate();break;case 3:getPreferences(0).edit().putBoolean("turkish",!tr).apply();recreate();break;case 4:new AlertDialog.Builder(this).setTitle(t("Share report")).setMessage(t("Share the currently visible hardware information with an app you choose?")).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->{StringBuilder out=new StringBuilder("OpenDevice 0.1.0-alpha\n");for(Map.Entry<String,String> e:data().entrySet())if(rowVisible(e.getKey(),e.getValue()))out.append(e.getKey()).append(": ").append(e.getValue()).append('\n');Intent send=new Intent(Intent.ACTION_SEND);send.setType("text/plain");send.putExtra(Intent.EXTRA_TEXT,out.toString());startActivity(Intent.createChooser(send,t("Share report")));}).show();break;default:new AlertDialog.Builder(this).setTitle("OpenDevice 0.1.0-alpha").setMessage(t("Open-source Android hardware information. No internet permission or telemetry. Unavailable means the platform did not expose a value.")).setPositiveButton(android.R.string.ok,null).show();}return true;});p.show();}
+
+    private static int contrast(int c){return Color.red(c)*299+Color.green(c)*587+Color.blue(c)*114>160000?Color.BLACK:Color.WHITE;}
+    private static int blend(int a,int b,float f){return Color.rgb(Math.round(Color.red(a)*(1-f)+Color.red(b)*f),Math.round(Color.green(a)*(1-f)+Color.green(b)*f),Math.round(Color.blue(a)*(1-f)+Color.blue(b)*f));}
+    private boolean rowVisible(String k,String v){return !hiddenRows.contains(selected+":"+k)&&(!hideUnknown||!NA.equals(v));}
+    private String bi(String en,String tur){return tr?tur:en;}
+    private interface Choice {void accept(int i);}
+    private void choose(String title,String[] options,int current,Choice save){new AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(options,current,(d,n)->{save.accept(n);d.dismiss();recreate();}).setNegativeButton(android.R.string.cancel,null).show();}
+    private void customize(){
+        String[] items={bi("Theme","Tema"),bi("Accent color","Vurgu rengi"),bi("Text size","Yazı boyutu"),bi("Refresh interval","Yenileme aralığı"),bi("Display options","Görünüm seçenekleri"),bi("Visible tabs","Görünür sekmeler"),bi("Start tab","Başlangıç sekmesi"),bi("Rows in current tab","Bu sekmedeki satırlar"),bi("Language","Dil"),bi("Reset customization","Özelleştirmeyi sıfırla")};
+        new AlertDialog.Builder(this).setTitle(bi("Customize","Özelleştir")).setItems(items,(d,n)->{
+            switch(n){
+            case 0:choose(items[n],new String[]{bi("Light","Açık"),"AMOLED"},dark?1:0,i->prefs.edit().putBoolean("dark",i==1).apply());break;
+            case 1:colorDialog();break;
+            case 2:int[] sizes={85,100,115,130,150};choose(items[n],new String[]{"85%","100%","115%","130%","150%"},-1,i->prefs.edit().putInt("textPercent",sizes[i]).apply());break;
+            case 3:int[] intervals={500,1000,2000,5000,10000};choose(items[n],new String[]{"0.5 s","1 s","2 s","5 s","10 s"},-1,i->prefs.edit().putInt("interval",intervals[i]).apply());break;
+            case 4:displayOptions();break;
+            case 5:tabsDialog();break;
+            case 6:java.util.ArrayList<String> names=new java.util.ArrayList<>();java.util.ArrayList<Integer> ids=new java.util.ArrayList<>();for(int j=0;j<TABS.length;j++)if((visibleMask&(1<<j))!=0){names.add(t(TABS[j]));ids.add(j);}choose(items[n],names.toArray(new String[0]),ids.indexOf(startTab),i->prefs.edit().putInt("startTab",ids.get(i)).apply());break;
+            case 7:rowsDialog();break;
+            case 8:choose(items[n],new String[]{"English","Türkçe"},tr?1:0,i->prefs.edit().putBoolean("turkish",i==1).apply());break;
+            case 9:new AlertDialog.Builder(this).setMessage(bi("Restore default settings?","Varsayılan ayarlar geri yüklensin mi?")).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(a,b)->{prefs.edit().clear().apply();recreate();}).show();break;
+            }
+        }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private void colorDialog(){android.widget.EditText input=new android.widget.EditText(this);input.setSingleLine(true);input.setText(String.format(Locale.US,"#%06X",toolbarColor&0xffffff));input.setHint("#6200EE");AlertDialog d=new AlertDialog.Builder(this).setTitle(bi("Custom HEX color","Özel HEX rengi")).setView(input).setNeutralButton(bi("Default","Varsayılan"),(a,b)->{prefs.edit().putInt("color",PURPLE).apply();recreate();}).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,null).create();d.setOnShowListener(a->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String h=input.getText().toString().trim();if(!h.matches("#[0-9a-fA-F]{6}")){input.setError("#RRGGBB");return;}prefs.edit().putInt("color",Color.parseColor(h)).apply();d.dismiss();recreate();}));d.show();}
+    private void displayOptions(){String[] names={bi("Compact rows","Kompakt satırlar"),bi("Show charts","Grafikleri göster"),bi("Hide unavailable rows","Kullanılamayan satırları gizle"),bi("Automatic refresh","Otomatik yenileme"),bi("Row dividers","Satır ayırıcıları")};boolean[] checked={compact,showGraphs,hideUnknown,autoRefresh,showLines};new AlertDialog.Builder(this).setTitle(bi("Display options","Görünüm seçenekleri")).setMultiChoiceItems(names,checked,(d,i,on)->checked[i]=on).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,i)->{prefs.edit().putBoolean("compact",checked[0]).putBoolean("graphs",checked[1]).putBoolean("hideUnknown",checked[2]).putBoolean("auto",checked[3]).putBoolean("lines",checked[4]).apply();recreate();}).show();}
+    private void tabsDialog(){String[] names=new String[TABS.length];boolean[] checked=new boolean[TABS.length];for(int i=0;i<TABS.length;i++){names[i]=t(TABS[i]);checked[i]=(visibleMask&(1<<i))!=0;}new AlertDialog.Builder(this).setTitle(bi("Visible tabs","Görünür sekmeler")).setMultiChoiceItems(names,checked,(d,i,on)->checked[i]=on).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,i)->{int mask=0;for(int j=0;j<checked.length;j++)if(checked[j])mask|=1<<j;if(mask==0){android.widget.Toast.makeText(this,bi("Keep at least one tab","En az bir sekme açık kalmalı"),0).show();return;}prefs.edit().putInt("tabs",mask).apply();recreate();}).show();}
+    private void rowsDialog(){String[] keys=data().keySet().toArray(new String[0]),names=new String[keys.length];boolean[] checked=new boolean[keys.length];for(int i=0;i<keys.length;i++){names[i]=t(keys[i]);checked[i]=!hiddenRows.contains(selected+":"+keys[i]);}new AlertDialog.Builder(this).setTitle(bi("Visible rows","Görünür satırlar")).setMultiChoiceItems(names,checked,(d,i,on)->checked[i]=on).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,i)->{for(int j=0;j<keys.length;j++){String key=selected+":"+keys[j];if(checked[j])hiddenRows.remove(key);else hiddenRows.add(key);}prefs.edit().putStringSet("hiddenRows",new java.util.HashSet<>(hiddenRows)).apply();recreate();}).show();}
+
     private static String clean(String s){return s==null||s.trim().isEmpty()||"unknown".equalsIgnoreCase(s)?NA:s.trim();}
     private static String read(String path){try(BufferedReader r=new BufferedReader(new FileReader(path))){return clean(r.readLine());}catch(Exception e){return NA;}}
     private static String mhz(String path){try{return String.format(Locale.US,"%.0f MHz",Long.parseLong(read(path))/1000.0);}catch(Exception e){return NA;}}
