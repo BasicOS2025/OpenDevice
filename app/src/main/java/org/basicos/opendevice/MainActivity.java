@@ -1,4 +1,5 @@
-package io.github.basicos2025.opendevice;
+package org.basicos.opendevice;
+import org.basicos.opendevice.root.RootDiagnostics;
 
 import android.app.Activity;
 import android.app.ActivityManager;
@@ -45,12 +46,13 @@ public final class MainActivity extends Activity {
     private java.util.Set<String> hiddenRows;
     private android.content.SharedPreferences prefs;
     private boolean resumed;
+    private final RootDiagnostics rootAccess=new RootDiagnostics();
     private final HardwareExtras extras=new HardwareExtras();
     private final Map<Integer,String> readings=new java.util.HashMap<>();
     private final Map<Integer,Sensor> activeSensors=new java.util.HashMap<>();
     private final SensorEventListener listener=new SensorEventListener(){public void onAccuracyChanged(Sensor s,int a){} public void onSensorChanged(SensorEvent e){StringBuilder b=new StringBuilder(); for(int j=0;j<Math.min(3,e.values.length);j++){if(j>0)b.append(" / ");b.append(String.format(Locale.US,"%.2f",e.values[j]));}readings.put(e.sensor.getType(),b.toString());}};
     private final Map<String,HardwareExtras.Graph> graphs=new LinkedHashMap<>();
-    private static final String[] TABS = {"SOC", "DEVICE", "SYSTEM", "BATTERY", "SENSORS", "STORAGE", "THERMAL", "GRAPHICS", "TESTS"};
+    private static final String[] TABS = {"SOC", "DEVICE", "SYSTEM", "BATTERY", "SENSORS", "STORAGE", "THERMAL", "GRAPHICS", "TESTS", "ROOT"};
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Map<String,TextView> values = new LinkedHashMap<>();
     private final TextView[] tabLabels = new TextView[TABS.length];
@@ -66,7 +68,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs=getPreferences(0);dark=prefs.getBoolean("dark",false);tr=prefs.getBoolean("turkish","tr".equals(Locale.getDefault().getLanguage()));
-        compact=prefs.getBoolean("compact",false);showGraphs=prefs.getBoolean("graphs",true);hideUnknown=prefs.getBoolean("hideUnknown",false);autoRefresh=prefs.getBoolean("auto",true);showLines=prefs.getBoolean("lines",true);refreshMs=prefs.getInt("interval",2000);textPercent=prefs.getInt("textPercent",100);toolbarColor=prefs.getInt("color",PURPLE);visibleMask=prefs.getInt("tabs",511);if(visibleMask==0)visibleMask=1;startTab=prefs.getInt("startTab",0);hiddenRows=new java.util.HashSet<>(prefs.getStringSet("hiddenRows",java.util.Collections.emptySet()));
+        compact=prefs.getBoolean("compact",false);showGraphs=prefs.getBoolean("graphs",true);hideUnknown=prefs.getBoolean("hideUnknown",false);autoRefresh=prefs.getBoolean("auto",true);showLines=prefs.getBoolean("lines",true);refreshMs=prefs.getInt("interval",2000);textPercent=prefs.getInt("textPercent",100);toolbarColor=prefs.getInt("color",PURPLE);visibleMask=prefs.getInt("tabs",1023);if(!prefs.getBoolean("rootTabMigrated",false)){visibleMask|=512;prefs.edit().putInt("tabs",visibleMask).putBoolean("rootTabMigrated",true).apply();}if(visibleMask==0)visibleMask=1;startTab=prefs.getInt("startTab",0);hiddenRows=new java.util.HashSet<>(prefs.getStringSet("hiddenRows",java.util.Collections.emptySet()));
         if(dark){BG=Color.BLACK;FG=0xffeeeeee;INK=0xffc9a7ff;LINE=0xff303030;MUTED=0xffaaaaaa;ACCENT=0xffbb86fc;setTheme(android.R.style.Theme_Material_NoActionBar);}
         if(toolbarColor!=PURPLE){ACCENT=dark?blend(toolbarColor,Color.WHITE,.45f):toolbarColor;INK=dark?ACCENT:blend(toolbarColor,Color.BLACK,.3f);}getWindow().setStatusBarColor(blend(toolbarColor,Color.BLACK,.25f));getWindow().setNavigationBarColor(BG);getWindow().getDecorView().setSystemUiVisibility(!dark&&Build.VERSION.SDK_INT>=26?View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0);
         selected=state==null?startTab:state.getInt("tab");if(selected<0||selected>=TABS.length||(visibleMask&(1<<selected))==0)selected=Integer.numberOfTrailingZeros(visibleMask);
@@ -108,7 +110,7 @@ public final class MainActivity extends Activity {
         body.removeAllViews();values.clear();graphs.clear();scroll.scrollTo(0,0);configureSensors();
         if(n==0){TextView h=label(socName(),22,INK);h.setTypeface(null,1);h.setPadding(dp(18),dp(20),dp(18),dp(20));body.addView(h);line(body);}
         for(Map.Entry<String,String> e: data().entrySet())if(rowVisible(e.getKey(),e.getValue()))addRow(e.getKey(),e.getValue());
-        if(showGraphs&&n==0){addGraph("CPU utilization",100);addGraph("GPU utilization",100);} if(showGraphs&&n==3){addGraph("Battery level",100);addGraph("Battery temperature (°C)",60);} if(n==8) addTests();
+        if(showGraphs&&n==0){addGraph("CPU utilization",100);addGraph("GPU utilization",100);} if(showGraphs&&n==3){addGraph("Battery level",100);addGraph("Battery temperature (°C)",60);} if(n==8) addTests();if(n==9)addRootControls();
     }
     private void addRow(String key,String value){
         LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(dp(16),dp(compact?4:9),dp(16),dp(compact?4:9));r.setMinimumHeight(dp(compact?32:44));
@@ -121,12 +123,24 @@ public final class MainActivity extends Activity {
     private void addGraph(String name,float max){TextView title=label(t(name),15,FG);title.setPadding(dp(16),dp(8),dp(16),0);body.addView(title);HardwareExtras.Graph g=new HardwareExtras.Graph(this,ACCENT,LINE,FG,max);body.addView(g,new LinearLayout.LayoutParams(-1,dp(92)));graphs.put(name,g);}
     private void point(String name,float v){HardwareExtras.Graph g=graphs.get(name);if(g!=null)g.add(v);}
     private void action(String name,Runnable run){android.widget.Button b=new android.widget.Button(this);b.setText(t(name));body.addView(b);b.setOnClickListener(v->run.run());}
+    private void addRootControls(){
+        if(rootAccess.isBusy())return;
+        if(rootAccess.isGranted()){
+            action(bi("Refresh root diagnostics","Root verilerini yenile"),()->runRoot());
+            action(bi("Lock root menu","Root menüsünü kilitle"),()->{rootAccess.lock();select(9);});
+        }else action(bi("Request root access","Root izni iste"),()->new AlertDialog.Builder(this).setTitle("Root").setMessage(bi("Request superuser permission to read hardware diagnostics? No settings or files are modified.","Donanım bilgilerini okumak için süper kullanıcı izni istensin mi? Ayarlar veya dosyalar değiştirilmez.")).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->runRoot()).show());
+    }
+    private void runRoot(){
+        if(rootAccess.isBusy())return;
+        if(rootAccess.start(new RootDiagnostics.Callback(){public void onFinished(){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()&&selected==9)select(9);});}}))select(9);
+    }
+    @Override protected void onDestroy(){rootAccess.lock();super.onDestroy();}
     private void addTests(){
         action("CPU benchmark",()->{new AlertDialog.Builder(this).setTitle(t("CPU benchmark")).setMessage(t("Short single-thread integer test. Results are device-local and not a standardized score.")).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->{new Thread(()->{String result=HardwareExtras.benchmark();runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())new AlertDialog.Builder(this).setTitle(t("CPU benchmark")).setMessage(result).setPositiveButton(android.R.string.ok,null).show();});}).start();}).show();});
         action("Display test",()->{android.app.Dialog d=new android.app.Dialog(this,android.R.style.Theme_Black_NoTitleBar_Fullscreen);View v=new View(this);int[] colors={Color.RED,Color.GREEN,Color.BLUE,Color.WHITE,Color.BLACK};int[] i={0};v.setBackgroundColor(colors[0]);v.setContentDescription(t("Tap to change color; last tap closes"));v.setOnClickListener(w->{if(++i[0]>=colors.length)d.dismiss();else v.setBackgroundColor(colors[i[0]]);});d.setContentView(v);d.show();});
         action("Touch test",()->{android.app.Dialog d=new android.app.Dialog(this,android.R.style.Theme_Black_NoTitleBar_Fullscreen);HardwareExtras.Touch v=new HardwareExtras.Touch(this);d.setContentView(v);d.show();});
     }
-    private void showMenu(View anchor){PopupMenu p=new PopupMenu(this,anchor);p.getMenu().add(0,1,0,t("Refresh"));p.getMenu().add(0,2,1,t("AMOLED theme"));p.getMenu().add(0,3,2,t("Language: Turkish / English"));p.getMenu().add(0,4,3,t("Share report"));p.getMenu().add(0,5,4,t("About"));p.getMenu().add(0,6,5,tr?"Özelleştir":"Customize");p.setOnMenuItemClickListener(i->{switch(i.getItemId()){case 6:customize();break;case 1:gpu=readGpu();select(selected);break;case 2:getPreferences(0).edit().putBoolean("dark",!dark).apply();recreate();break;case 3:getPreferences(0).edit().putBoolean("turkish",!tr).apply();recreate();break;case 4:new AlertDialog.Builder(this).setTitle(t("Share report")).setMessage(t("Share the currently visible hardware information with an app you choose?")).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->{StringBuilder out=new StringBuilder("OpenDevice 0.1.0-alpha\n");for(Map.Entry<String,String> e:data().entrySet())if(rowVisible(e.getKey(),e.getValue()))out.append(e.getKey()).append(": ").append(e.getValue()).append('\n');Intent send=new Intent(Intent.ACTION_SEND);send.setType("text/plain");send.putExtra(Intent.EXTRA_TEXT,out.toString());startActivity(Intent.createChooser(send,t("Share report")));}).show();break;default:new AlertDialog.Builder(this).setTitle("OpenDevice 0.1.0-alpha").setMessage(t("Open-source Android hardware information. No internet permission or telemetry. Unavailable means the platform did not expose a value.")).setPositiveButton(android.R.string.ok,null).show();}return true;});p.show();}
+    private void showMenu(View anchor){PopupMenu p=new PopupMenu(this,anchor);p.getMenu().add(0,1,0,t("Refresh"));p.getMenu().add(0,2,1,t("AMOLED theme"));p.getMenu().add(0,3,2,t("Language: Turkish / English"));p.getMenu().add(0,4,3,t("Share report"));p.getMenu().add(0,5,4,t("About"));p.getMenu().add(0,6,5,tr?"Özelleştir":"Customize");p.getMenu().add(0,7,6,"Root");p.setOnMenuItemClickListener(i->{switch(i.getItemId()){case 7:if((visibleMask&512)==0){prefs.edit().putInt("tabs",visibleMask|512).apply();recreate();}else select(9);break;case 6:customize();break;case 1:gpu=readGpu();select(selected);break;case 2:getPreferences(0).edit().putBoolean("dark",!dark).apply();recreate();break;case 3:getPreferences(0).edit().putBoolean("turkish",!tr).apply();recreate();break;case 4:new AlertDialog.Builder(this).setTitle(t("Share report")).setMessage(t("Share the currently visible hardware information with an app you choose?")).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->{StringBuilder out=new StringBuilder("OpenDevice 0.1.0-alpha\n");for(Map.Entry<String,String> e:data().entrySet())if(rowVisible(e.getKey(),e.getValue()))out.append(e.getKey()).append(": ").append(e.getValue()).append('\n');Intent send=new Intent(Intent.ACTION_SEND);send.setType("text/plain");send.putExtra(Intent.EXTRA_TEXT,out.toString());startActivity(Intent.createChooser(send,t("Share report")));}).show();break;default:new AlertDialog.Builder(this).setTitle("OpenDevice 0.1.0-alpha").setMessage(t("Open-source Android hardware information. No internet permission or telemetry. Unavailable means the platform did not expose a value.")).setPositiveButton(android.R.string.ok,null).show();}return true;});p.show();}
 
     private static int contrast(int c){return Color.red(c)*299+Color.green(c)*587+Color.blue(c)*114>160000?Color.BLACK:Color.WHITE;}
     private static int blend(int a,int b,float f){return Color.rgb(Math.round(Color.red(a)*(1-f)+Color.red(b)*f),Math.round(Color.green(a)*(1-f)+Color.green(b)*f),Math.round(Color.blue(a)*(1-f)+Color.blue(b)*f));}
@@ -189,6 +203,7 @@ public final class MainActivity extends Activity {
             case 7:
                 m.put("GPU vendor",gpu[0]);m.put("GPU renderer",gpu[1]);m.put("OpenGL ES",gpu[2]);m.put("Declared OpenGL ES",((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getDeviceConfigurationInfo().getGlEsVersion());HardwareExtras.graphics(this,m);break;
             case 8: m.put("Tests","Manual diagnostics");break;
+            case 9:m.putAll(rootAccess.snapshot());break;
         }
         return m;
     }

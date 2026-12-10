@@ -1,4 +1,5 @@
-package io.github.basicos2025.opendevice.legacy;
+package org.basicos.opendevice.legacy;
+import org.basicos.opendevice.root.RootDiagnostics;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -14,8 +15,9 @@ import java.io.*;
 import java.util.*;
 
 public final class LegacyActivity extends Activity {
-    private final String[] tabs={"SOC","DEVICE","SYSTEM","BATTERY","SENSORS","STORAGE"};
+    private final String[] tabs={"SOC","DEVICE","SYSTEM","BATTERY","SENSORS","STORAGE","ROOT"};
     private final Handler handler=new Handler();
+    private final RootDiagnostics rootAccess=new RootDiagnostics();
     private final Map<String,TextView> values=new LinkedHashMap<String,TextView>();
     private final TextView[] buttons=new TextView[tabs.length];
     private LinearLayout body;private ScrollView scroll;private int tab,accent,fg,bg,interval;private boolean dark;
@@ -32,7 +34,15 @@ public final class LegacyActivity extends Activity {
     protected void onPause(){handler.removeCallbacks(refresh);super.onPause();}
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
     private TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextColor(color);t.setTextSize(size);return t;}
-    private void select(int n){tab=n;for(int i=0;i<buttons.length;i++){buttons[i].setTextColor(i==n?(dark?0xffc9a7ff:accent):fg);}body.removeAllViews();values.clear();scroll.scrollTo(0,0);for(Map.Entry<String,String> e:data().entrySet()){LinearLayout row=new LinearLayout(this);row.setPadding(dp(12),dp(8),dp(12),dp(8));row.addView(text(e.getKey(),16,fg),new LinearLayout.LayoutParams(0,-2,45));TextView v=text(e.getValue(),16,dark?0xffc9a7ff:accent);row.addView(v,new LinearLayout.LayoutParams(0,-2,55));values.put(e.getKey(),v);body.addView(row);View line=new View(this);line.setBackgroundColor(dark?0xff303030:0xffdddddd);body.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));}}
+    private void select(int n){tab=n;for(int i=0;i<buttons.length;i++){buttons[i].setTextColor(i==n?(dark?0xffc9a7ff:accent):fg);}body.removeAllViews();values.clear();scroll.scrollTo(0,0);for(Map.Entry<String,String> e:data().entrySet()){LinearLayout row=new LinearLayout(this);row.setPadding(dp(12),dp(8),dp(12),dp(8));row.addView(text(e.getKey(),16,fg),new LinearLayout.LayoutParams(0,-2,45));TextView v=text(e.getValue(),16,dark?0xffc9a7ff:accent);row.addView(v,new LinearLayout.LayoutParams(0,-2,55));values.put(e.getKey(),v);body.addView(row);View line=new View(this);line.setBackgroundColor(dark?0xff303030:0xffdddddd);body.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));}if(n==6)addRootControls();}
+    private void addRootControls(){
+        if(rootAccess.isBusy())return;
+        Button request=new Button(this);request.setText(rootAccess.isGranted()?"Refresh root diagnostics":"Request root access");body.addView(request);
+        request.setOnClickListener(new View.OnClickListener(){public void onClick(View v){if(rootAccess.isGranted())runRoot();else new AlertDialog.Builder(LegacyActivity.this).setTitle("Root").setMessage("Request superuser permission to read hardware diagnostics? No settings or files are modified.").setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,new android.content.DialogInterface.OnClickListener(){public void onClick(android.content.DialogInterface d,int n){runRoot();}}).show();}});
+        if(rootAccess.isGranted()){Button lock=new Button(this);lock.setText("Lock root menu");body.addView(lock);lock.setOnClickListener(new View.OnClickListener(){public void onClick(View v){rootAccess.lock();select(6);}});}
+    }
+    private void runRoot(){if(rootAccess.start(new RootDiagnostics.Callback(){public void onFinished(){runOnUiThread(new Runnable(){public void run(){if(!isFinishing()&&tab==6)select(6);}});}}))select(6);}
+    @Override protected void onDestroy(){rootAccess.lock();super.onDestroy();}
     private String read(String path){try{BufferedReader r=new BufferedReader(new FileReader(path));try{String s=r.readLine();return s==null?"Unavailable":s.trim();}finally{r.close();}}catch(Exception e){return "Unavailable";}}
     private String mhz(String path){try{return Long.parseLong(read(path))/1000+" MHz";}catch(Exception e){return "Unavailable";}}
     private Map<String,String> data(){Map<String,String> m=new LinkedHashMap<String,String>();switch(tab){
@@ -42,5 +52,6 @@ public final class LegacyActivity extends Activity {
         case 3:Intent b=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));if(b!=null){int level=b.getIntExtra(BatteryManager.EXTRA_LEVEL,-1),scale=b.getIntExtra(BatteryManager.EXTRA_SCALE,-1);m.put("Level",level>=0&&scale>0?100*level/scale+"%":"Unavailable");int temp=b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,Integer.MIN_VALUE);m.put("Temperature",temp==Integer.MIN_VALUE?"Unavailable":temp/10.0+" °C");int volt=b.getIntExtra(BatteryManager.EXTRA_VOLTAGE,-1);m.put("Voltage",volt>0?volt+" mV":"Unavailable");}break;
         case 4:SensorManager sm=(SensorManager)getSystemService(SENSOR_SERVICE);int i=1;if(sm!=null)for(Sensor sensor:sm.getSensorList(Sensor.TYPE_ALL))m.put("Sensor "+i++,sensor.getName()+" / "+sensor.getVendor());break;
         case 5:try{StatFs st=new StatFs(Environment.getDataDirectory().getPath());m.put("Total",(long)st.getBlockCount()*st.getBlockSize()/1048576+" MiB");m.put("Available",(long)st.getAvailableBlocks()*st.getBlockSize()/1048576+" MiB");}catch(Exception e){m.put("Storage","Unavailable");}break;
+        case 6:m.putAll(rootAccess.snapshot());break;
     }return m;}
 }

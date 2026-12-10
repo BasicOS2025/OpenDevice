@@ -1,4 +1,4 @@
-package io.github.basicos2025.opendevice;
+package org.basicos.opendevice;
 import android.content.Context;
 import android.content.pm.FeatureInfo;
 import android.graphics.*;

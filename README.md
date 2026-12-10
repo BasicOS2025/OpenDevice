@@ -10,7 +10,8 @@ Independent open-source Android hardware information and diagnostics. Native Jav
 - Live CPU/GPU and battery graphs where readings are available; OpenGL ES and Android-declared Vulkan capabilities.
 - Local CPU benchmark, display and touch tests; consent-based report sharing.
 - Turkish/English, AMOLED, custom accent, text size, refresh interval, row density, visible tabs and individual fields, startup tab and reset.
-- Separate experimental Android 2.2+ Legacy module with basic data and limited customization.
+- Root tab: explicit superuser request, read-only hardware snapshots, manual refresh and lock; available in both builds.
+- Android 2.2+ is the compatibility goal; Legacy provides basic data and limited customization.
 
 See [customization](docs/customization.md) and [hardware data](docs/hardware-sources.md). Hardware coverage is incomplete; inaccessible values remain unavailable. Modern Android often blocks CPU/GPU load. Translation is partial.
 
@@ -22,7 +23,7 @@ JDK 17, Gradle 8.9, Android SDK 35.
 gradle :app:assembleDebug :app:lintDebug :legacy:assembleDebug
 ```
 
-Modern: minSdk 23, targetSdk 35. Legacy: minSdk 8, targetSdk 22, separate application ID. The Legacy target is an experimental compatibility goal, not verified on Android 2.2. CI produces debug-signed artifacts; production signing is not configured. Builds and device tests are not yet verified. [F-Droid preparation](docs/fdroid.md).
+Modern: minSdk 23, targetSdk 35. Legacy: minSdk 8, targetSdk 22, both APKs use application ID `org.basicos.opendevice` (they are alternatives, not side-by-side installs). Android 14+ may reject the low-target Legacy APK; use Modern on newer devices. Changing the application ID means the old package is not upgraded in place. The Legacy target is an experimental compatibility goal, not verified on Android 2.2. CI produces debug-signed artifacts; production signing is not configured. Builds and device tests are not yet verified. [F-Droid preparation](docs/fdroid.md).
 
 ## License
 
