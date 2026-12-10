@@ -12,13 +12,26 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: refs/heads/main
-          fetch-depth: 1
-          persist-credentials: false
-      - name: Record checked-out source
-        run: git rev-parse HEAD > source-commit.txt
+      - name: Checkout matching Git object format
+        shell: bash
+        run: |
+          set -euo pipefail
+          git --version
+          case "$GITHUB_SHA" in
+            (*[!0-9a-f]*) echo "::error::Invalid Git commit ID"; exit 1 ;;
+          esac
+          case "${#GITHUB_SHA}" in
+            64) format=sha256 ;;
+            40) format=sha1 ;;
+            *) echo "::error::Unsupported commit ID length"; exit 1 ;;
+          esac
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags origin refs/heads/main
+          git checkout --detach "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git rev-parse --show-object-format
+          git rev-parse HEAD > source-commit.txt
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
