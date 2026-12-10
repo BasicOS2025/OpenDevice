@@ -27,7 +27,34 @@ public final class PublicHardware {
     private static boolean named(java.io.File f,String[] names){String n=f.getName().toLowerCase(Locale.US);for(String name:names)if(n.equals(name)||n.endsWith("."+name)||n.endsWith("-"+name)||n.startsWith(name+"."))return true;return false;}
     private static long positive(String path){try{long n=Long.parseLong(read(path));return n>0?n:-1;}catch(Exception e){return -1;}}
     private static float percent(String value){try{float n=Float.parseFloat(value.replace("%","").trim());return n>=0&&n<=100?n:Float.NaN;}catch(Exception e){return Float.NaN;}}
+    // Exynos GPEX (9830) vendor ABI: clock values in kHz, utilization in percent.
+    private static final String[] GPEX_DEV={"/sys/devices/platform/18500000.mali/","/sys/devices/platform/soc/18500000.mali/","/sys/class/misc/mali0/device/"};
+    private static boolean exynosGpu(){return CpuDetails.isExynos990();}
+    private static long gpexClockKhz(String field){
+        if(!exynosGpu())return -1;
+        if("cur_freq".equals(field)){
+            String value=read("/sys/kernel/gpu/gpu_clock");
+            if(value.length()==0)for(String base:GPEX_DEV){value=read(base+"clock");if(value.length()>0)break;}
+            try{long khz=Long.parseLong(value);if(khz==0||khz>=10000&&khz<=3000000)return khz;}catch(Exception ignored){}
+            return -1;
+        }
+        // The frequency table is the configured supported range. gpu_min/max_clock are effective locks.
+        String table=read("/sys/kernel/gpu/gpu_freq_table");
+        if(table.length()==0)for(String base:GPEX_DEV){table=read(base+"dvfs_table");if(table.length()>0)break;}
+        long min=Long.MAX_VALUE,max=-1;
+        for(String token:table.split("\\s+"))try{long n=Long.parseLong(token);if(n>=10000&&n<=3000000){min=Math.min(min,n);max=Math.max(max,n);}}catch(Exception ignored){}
+        if(max<0)return -1;
+        return "min_freq".equals(field)?min:max;
+    }
+    private static float gpexLoad(){
+        if(!exynosGpu())return Float.NaN;
+        String text=read("/sys/kernel/gpu/gpu_busy");float p=percent(text);if(!Float.isNaN(p))return p;
+        for(String base:GPEX_DEV){p=percent(read(base+"utilization"));if(!Float.isNaN(p))return p;}
+        return Float.NaN;
+    }
     public static float gpuLoad(){
+        float exynos=gpexLoad();if(!Float.isNaN(exynos))return exynos;
+
         float p=percent(read(KGSL+"gpu_busy_percentage"));if(!Float.isNaN(p))return p;
         // KGSL exposes busy and elapsed counters as a pair.
         String[] pair=read(KGSL+"gpubusy").split("\\s+");
@@ -41,6 +68,7 @@ public final class PublicHardware {
     private static String hzText(long hz){return hz>0?String.format(Locale.US,"%.1f MHz",hz/1000000.0):NA;}
     private static long devfreqHz(String[] names,String field){int checked=0;for(java.io.File node:devfreq()){if(checked++>=128)break;if(named(node,names)){long n=positive(new java.io.File(node,field).getPath());if(n>0)return n;}}return -1;}
     private static String gpuFrequency(String field){long n=-1;
+        long exynos=gpexClockKhz(field);if(exynos>=0)return String.format(Locale.US,"%.1f MHz",exynos/1000.0);
         if("cur_freq".equals(field))n=positive(KGSL+"gpuclk");
         else if("max_freq".equals(field))n=positive(KGSL+"max_gpuclk");
         if(n<0)n=positive(KGSL+"devfreq/"+field);
@@ -60,6 +88,12 @@ public final class PublicHardware {
     }
     public static String gpuClock(){return gpuFrequency("cur_freq");}
     public static void gpuExtras(java.util.Map<String,String> m){
+        if(exynosGpu()){
+            long min=positive("/sys/kernel/gpu/gpu_min_clock"),max=positive("/sys/kernel/gpu/gpu_max_clock");
+            m.put("GPU policy minimum clock",min>=10000&&min<=3000000?String.format(Locale.US,"%.1f MHz",min/1000.0):NA);
+            m.put("GPU policy maximum clock",max>=10000&&max<=3000000?String.format(Locale.US,"%.1f MHz",max/1000.0):NA);
+            m.put("GPU telemetry source",read("/sys/kernel/gpu/gpu_clock").length()>0?"/sys/kernel/gpu":gpexClockKhz("cur_freq")>=0?"Exynos Mali device sysfs":"Exynos GPEX nodes unavailable");
+        }
         m.put("GPU minimum clock",gpuFrequency("min_freq"));m.put("GPU maximum clock",gpuFrequency("max_freq"));
         String raw=read("/sys/class/misc/mali0/device/clock");if(raw.length()>0&&NA.equals(gpuClock()))m.put("Mali clock (driver raw)",raw);
         String util=read("/sys/class/misc/mali0/device/utilization");if(util.length()>0&&!util.endsWith("%"))m.put("Mali utilization (driver raw)",util);

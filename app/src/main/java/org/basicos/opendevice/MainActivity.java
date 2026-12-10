@@ -199,7 +199,7 @@ public final class MainActivity extends Activity {
         switch(selected){
             case 0:
                 m.put("SoC",socName());String[] info=HardwareExtras.soc();m.put("CPU microarchitecture",org.basicos.opendevice.hardware.CpuDetails.architecture());m.put("Process",info==null?NA:info[2]);m.put("CPU utilization",HardwareExtras.percent(extras.sampleCpu()));m.put("OpenDevice CPU utilization",HardwareExtras.percent(extras.sampleAppCpu()));m.put("GPU utilization",HardwareExtras.percent(extras.sampleGpu()));m.put("GPU clock",PublicHardware.gpuClock());PublicHardware.gpuExtras(m);m.put("Governor",read("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"));m.put("CPU cores",String.valueOf(coreCount()));m.put("ABI",android.text.TextUtils.join(", ",Build.SUPPORTED_ABIS));m.put("Hardware",clean(Build.HARDWARE));
-                org.basicos.opendevice.hardware.CpuDetails.frequencies(m);
+                org.basicos.opendevice.hardware.CpuDetails.frequencies(m);org.basicos.opendevice.hardware.CpuDetails.ratedSpecs(m);
                 m.put("GPU vendor",gpu[0]);m.put("GPU renderer",gpu[1]);m.put("OpenGL ES",gpu[2]);break;
             case 1:
                 DisplayMetrics d=getResources().getDisplayMetrics();ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);ActivityManager.MemoryInfo mem=new ActivityManager.MemoryInfo();am.getMemoryInfo(mem);

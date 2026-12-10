@@ -31,7 +31,7 @@ public final class CpuDetails {
         {"exynos9810|s5e9810|universal9810","Samsung Exynos 9810","Mongoose M3 / Cortex-A55","10"},
         {"exynos9820|s5e9820|universal9820","Samsung Exynos 9820","Mongoose M4 / Cortex-A75 / A55","8"},
         {"exynos9825|s5e9825|universal9825","Samsung Exynos 9825","Mongoose M4 / Cortex-A75 / A55","7"},
-        {"exynos990|s5e9830","Samsung Exynos 990","Mongoose M5 / Cortex-A76 / A55","7"},
+        {"exynos990|exynos9830|s5e9830|universal9830","Samsung Exynos 990","Mongoose M5 / Cortex-A76 / A55","7"},
         {"exynos2100|s5e9840","Samsung Exynos 2100","Cortex-X1 / A78 / A55","5"},
         {"exynos2200|s5e9925","Samsung Exynos 2200","Cortex-X2 / A710 / A510","4"},
         {"exynos2400|s5e9945","Samsung Exynos 2400","Cortex-X4 / A720 / A520","4"},
@@ -62,7 +62,8 @@ public final class CpuDetails {
     private static String[] cached;private static boolean resolved;
     public static synchronized String[] soc(){
         if(resolved)return cached;resolved=true;
-        String[] ids={Build.VERSION.SDK_INT>=31?Api31.model():"",Build.HARDWARE,Build.BOARD,prop("ro.soc.model"),prop("ro.vendor.soc.model.name"),prop("ro.vendor.soc.model.part_name"),prop("ro.vendor.soc.model_name"),prop("ro.unicpu.model"),prop("ro.board.platform"),prop("ro.hardware.chipname"),prop("ro.vendor.soc.model"),read("/sys/devices/soc0/soc_id"),read("/sys/devices/soc0/machine")};
+        // Real hardware / boot platform comes before a potentially spoofed port-ROM model.
+        String[] ids={prop("ro.boot.hardware"),Build.HARDWARE,prop("ro.hardware"),prop("ro.board.platform"),prop("ro.boot.hardware.platform"),Build.BOARD,prop("ro.hardware.chipname"),read("/sys/devices/soc0/machine"),Build.VERSION.SDK_INT>=31?Api31.model():"",prop("ro.soc.model"),prop("ro.vendor.soc.model.name"),prop("ro.vendor.soc.model.part_name"),prop("ro.vendor.soc.model_name"),prop("ro.unicpu.model"),prop("ro.vendor.soc.model"),read("/sys/devices/soc0/soc_id")};
         for(String id:ids){String n=norm(id);if(n.length()==0)continue;for(String[] row:CATALOG)for(String alias:row[0].split("\\|"))if(n.equals(alias)||n.equals(alias+"ac")||n.equals("qualcomm"+alias)||n.equals("samsung"+alias)||n.equals("mediatek"+alias)){cached=new String[]{row[1],row[2],row[3]+" nm"};return cached;}}
         return null;
     }
@@ -73,6 +74,12 @@ public final class CpuDetails {
             case 0xd03:return "Cortex-A53";case 0xd04:return "Cortex-A35";case 0xd05:return "Cortex-A55";case 0xd07:return "Cortex-A57";case 0xd08:return "Cortex-A72";case 0xd09:return "Cortex-A73";case 0xd0a:return "Cortex-A75";case 0xd0b:return "Cortex-A76";case 0xd0d:return "Cortex-A77";case 0xd41:return "Cortex-A78";case 0xd44:return "Cortex-X1";case 0xd46:return "Cortex-A510";case 0xd47:return "Cortex-A710";case 0xd48:return "Cortex-X2";case 0xd4d:return "Cortex-A715";case 0xd4e:return "Cortex-X3";case 0xd80:return "Cortex-A520";case 0xd81:return "Cortex-A720";case 0xd82:return "Cortex-X4";default:return null;
         }}catch(Exception e){return null;}
     }
+    public static boolean isExynos990(){String[] s=soc();return s!=null&&"Samsung Exynos 990".equals(s[0]);}
+    public static void ratedSpecs(Map<String,String> m){if(isExynos990()){
+        m.put("CPU rated configuration","4 × Cortex-A55 @ 2.00 GHz / 2 × Cortex-A76 @ 2.50 GHz / 2 × Exynos M5 @ 2.73 GHz");
+        m.put("CPU rated maximum clock","2730 MHz (specification)");
+        m.put("GPU model (specification)","Mali-G77 MP11");
+    }}
     public static String architecture(){String[] known=soc();if(known!=null)return known[1];Set<String> names=new LinkedHashSet<String>();BufferedReader r=null;try{r=new BufferedReader(new FileReader("/proc/cpuinfo"));String line,impl="";int n=0;while(n++<1024&&(line=r.readLine())!=null){int at=line.indexOf(':');if(at<0)continue;String key=line.substring(0,at).trim(),v=line.substring(at+1).trim();if("CPU implementer".equalsIgnoreCase(key))impl=v.toLowerCase(Locale.US);else if("CPU part".equalsIgnoreCase(key)){String p=part(impl,v);if(p!=null)names.add(p);}}}catch(Exception e){}finally{if(r!=null)try{r.close();}catch(Exception ignored){}}StringBuilder b=new StringBuilder();for(String n:names){if(b.length()>0)b.append(" / ");b.append(n);}return b.length()==0?NA:b.toString();}
     private static long number(String path){try{long n=Long.parseLong(read(path));return n>0?n:-1;}catch(Exception e){return -1;}}
     private static String mhz(long n){return n>0?String.format(Locale.US,"%.0f MHz",n/1000.0):NA;}
