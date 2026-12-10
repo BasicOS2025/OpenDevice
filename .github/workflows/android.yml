@@ -106,4 +106,26 @@ jobs:
           path: unsigned/
           if-no-files-found: error
       - name: Android lint
-        run: gradle --no-daemon :app:lintRelease :legacy:lintRelease
+        run: gradle --no-daemon --continue :app:lintRelease :legacy:lintRelease
+      - name: Print complete lint text reports
+        if: always()
+        shell: bash
+        run: |
+          for module in app legacy; do
+            report="$module/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt"
+            if [[ -f "$report" ]]; then
+              echo "::group::$module lint report"
+              cat "$report"
+              echo "::endgroup::"
+            fi
+          done
+      - name: Upload lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenDevice-lint-reports
+          path: |
+            app/build/reports/lint-results-release.*
+            legacy/build/reports/lint-results-release.*
+            **/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
+          if-no-files-found: warn
