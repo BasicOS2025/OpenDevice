@@ -1,0 +1,4 @@
+Material Icons artwork: Google, Apache License 2.0.
+Source: https://github.com/google/material-design-icons
+Converted from upstream 24px Material Icons SVG paths into Android Canvas commands, for API 8 compatibility.
+The repository LICENSE contains the applicable Apache 2.0 license.
