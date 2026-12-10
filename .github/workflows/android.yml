@@ -90,7 +90,20 @@ jobs:
         with:
           gradle-version: '9.3.1'
       - name: Assemble unsigned release APKs
-        run: gradle --no-daemon :app:assembleRelease :legacy:assembleRelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Retry only transient download errors; never hide compilation or lint failures.
+          for attempt in 1 2 3; do
+            if gradle --no-daemon --max-workers=2 :app:assembleRelease :legacy:assembleRelease 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"; then
+              exit 0
+            fi
+            if [[ "$attempt" == 3 ]] || ! grep -Eq '429|Too Many Requests|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout|Read timed out|Connection reset' "$RUNNER_TEMP/gradle-build.log"; then
+              exit 1
+            fi
+            sleep "$((attempt * 20))"
+          done
+
       - name: Sign both APKs with the fixed PUBLIC TEST key
         shell: bash
         run: |
