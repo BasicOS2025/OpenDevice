@@ -62,7 +62,7 @@ public final class CpuDetails {
     private static String[] cached;private static boolean resolved;
     public static synchronized String[] soc(){
         if(resolved)return cached;resolved=true;
-        String[] ids={Build.VERSION.SDK_INT>=31?Api31.model():"",Build.HARDWARE,Build.BOARD,prop("ro.soc.model"),prop("ro.board.platform"),prop("ro.hardware.chipname"),prop("ro.vendor.soc.model"),read("/sys/devices/soc0/soc_id"),read("/sys/devices/soc0/machine")};
+        String[] ids={Build.VERSION.SDK_INT>=31?Api31.model():"",Build.HARDWARE,Build.BOARD,prop("ro.soc.model"),prop("ro.vendor.soc.model.name"),prop("ro.vendor.soc.model.part_name"),prop("ro.vendor.soc.model_name"),prop("ro.unicpu.model"),prop("ro.board.platform"),prop("ro.hardware.chipname"),prop("ro.vendor.soc.model"),read("/sys/devices/soc0/soc_id"),read("/sys/devices/soc0/machine")};
         for(String id:ids){String n=norm(id);if(n.length()==0)continue;for(String[] row:CATALOG)for(String alias:row[0].split("\\|"))if(n.equals(alias)||n.equals(alias+"ac")||n.equals("qualcomm"+alias)||n.equals("samsung"+alias)||n.equals("mediatek"+alias)){cached=new String[]{row[1],row[2],row[3]+" nm"};return cached;}}
         return null;
     }
@@ -80,11 +80,17 @@ public final class CpuDetails {
     private static File[] policies(){File[] a=new File(ROOT+"cpufreq").listFiles();return a==null?new File[0]:a;}
     private static String policy(int cpu,File[] policies){for(File p:policies){if(!p.getName().matches("policy[0-9]+"))continue;String ids=read(p.getPath()+"/related_cpus");if(ids.length()==0)ids=read(p.getPath()+"/affected_cpus");if(containsCpu(ids,cpu)||p.getName().equals("policy"+cpu))return p.getPath()+"/";}return "";}
     private static long freq(String core,String policy,String field){long n=number(core+field);if(n<0&&policy.length()>0)n=number(policy+field);return n;}
+    private static long[] tableBounds(String dir){
+        long min=Long.MAX_VALUE,max=-1;BufferedReader r=null;
+        try{r=new BufferedReader(new FileReader(dir+"stats/time_in_state"));String line;int count=0;while(count++<512&&(line=r.readLine())!=null){String[] fields=line.trim().split("\\s+");if(fields.length<2)continue;try{long n=Long.parseLong(fields[0]);if(n>0){min=Math.min(min,n);max=Math.max(max,n);}}catch(NumberFormatException ignored){}}}catch(Exception ignored){}finally{if(r!=null)try{r.close();}catch(Exception ignored){}}
+        if(max<0)for(String field:read(dir+"scaling_available_frequencies").split("\\s+"))try{long n=Long.parseLong(field);if(n>0){min=Math.min(min,n);max=Math.max(max,n);}}catch(Exception ignored){}
+        return new long[]{min==Long.MAX_VALUE?-1:min,max};
+    }
     public static void frequencies(Map<String,String> m){
         File[] ps=policies();String possible=read(ROOT+"possible");int fallback=Math.min(256,Runtime.getRuntime().availableProcessors());File[] dirs=new File(ROOT).listFiles();Set<Integer> ids=new TreeSet<Integer>();if(dirs!=null)for(File f:dirs)if(f.getName().matches("cpu[0-9]+"))try{int id=Integer.parseInt(f.getName().substring(3));if(id<256)ids.add(id);}catch(Exception ignored){}
         for(int i=0;i<256;i++)if(containsCpu(possible,i))ids.add(i);
         if(ids.isEmpty())for(int i=0;i<fallback;i++)ids.add(i);
-        long min=Long.MAX_VALUE,max=-1;for(int i:ids){String c=ROOT+"cpu"+i+"/cpufreq/",p=policy(i,ps);long cur=freq(c,p,"cpuinfo_cur_freq");if(cur<0)cur=freq(c,p,"scaling_cur_freq");long lo=freq(c,p,"cpuinfo_min_freq"),hi=freq(c,p,"cpuinfo_max_freq");long slo=freq(c,p,"scaling_min_freq"),shi=freq(c,p,"scaling_max_freq");m.put("CPU "+i,mhz(cur));m.put("CPU "+i+" min",mhz(lo));m.put("CPU "+i+" max",mhz(hi));if(lo>0)min=Math.min(min,lo);if(hi>0)max=Math.max(max,hi);if(lo<0&&slo>0)m.put("CPU "+i+" policy min",mhz(slo));if(hi<0&&shi>0)m.put("CPU "+i+" policy max",mhz(shi));}
+        long min=Long.MAX_VALUE,max=-1;for(int i:ids){String c=ROOT+"cpu"+i+"/cpufreq/",p=policy(i,ps);long cur=freq(c,p,"cpuinfo_cur_freq");if(cur<0)cur=freq(c,p,"scaling_cur_freq");long lo=freq(c,p,"cpuinfo_min_freq"),hi=freq(c,p,"cpuinfo_max_freq");long slo=freq(c,p,"scaling_min_freq"),shi=freq(c,p,"scaling_max_freq");if(lo<0||hi<0){long[] bounds=tableBounds(c);if(bounds[1]<0&&p.length()>0)bounds=tableBounds(p);if(lo<0)lo=bounds[0];if(hi<0)hi=bounds[1];}m.put("CPU "+i,mhz(cur));m.put("CPU "+i+" min",mhz(lo));m.put("CPU "+i+" max",mhz(hi));if(lo>0)min=Math.min(min,lo);if(hi>0)max=Math.max(max,hi);if(lo<0&&slo>0)m.put("CPU "+i+" policy min",mhz(slo));if(hi<0&&shi>0)m.put("CPU "+i+" policy max",mhz(shi));}
         m.put("CPU minimum clock",mhz(min==Long.MAX_VALUE?-1:min));m.put("CPU maximum clock",mhz(max));
     }
     public static final class Usage {

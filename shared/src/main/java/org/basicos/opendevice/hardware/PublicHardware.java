@@ -45,8 +45,17 @@ public final class PublicHardware {
         else if("max_freq".equals(field))n=positive(KGSL+"max_gpuclk");
         if(n<0)n=positive(KGSL+"devfreq/"+field);
         if(n<0)n=devfreqHz(GPU_NAMES,field);
-        if(n<0&&!"cur_freq".equals(field)){String values=read(KGSL+"devfreq/available_frequencies");if(values.length()==0)for(java.io.File node:devfreq())if(named(node,GPU_NAMES)){values=read(new java.io.File(node,"available_frequencies").getPath());if(values.length()>0)break;}long bound="min_freq".equals(field)?Long.MAX_VALUE:-1;for(String value:values.split("\\s+"))try{long hz=Long.parseLong(value);if(hz>0)bound="min_freq".equals(field)?Math.min(bound,hz):Math.max(bound,hz);}catch(Exception ignored){}if(bound!=Long.MAX_VALUE&&bound>0)n=bound;}
-        if(n<0&&"cur_freq".equals(field))n=positive("/sys/kernel/tegra_gpu/gpu_rate");
+        if(n<0&&!"cur_freq".equals(field)){String values=read(KGSL+"devfreq/available_frequencies");if(values.length()==0)values=read(KGSL+"gpu_available_frequencies");if(values.length()==0)for(java.io.File node:devfreq())if(named(node,GPU_NAMES)){values=read(new java.io.File(node,"available_frequencies").getPath());if(values.length()>0)break;}long bound="min_freq".equals(field)?Long.MAX_VALUE:-1;for(String value:values.split("\\s+"))try{long hz=Long.parseLong(value);if(hz>0)bound="min_freq".equals(field)?Math.min(bound,hz):Math.max(bound,hz);}catch(Exception ignored){}if(bound!=Long.MAX_VALUE&&bound>0)n=bound;}
+        if(n<0&&"cur_freq".equals(field)){
+            n=positive("/sys/kernel/tegra_gpu/gpu_rate");
+            if(n<0)n=positive("/sys/class/devfreq/gr3d/cur_freq");
+            if(n<0)n=positive("/sys/class/devfreq/dfrgx/cur_freq");
+            if(n<0){
+                String raw=read("/sys/class/misc/mali0/device/clock");
+                java.util.regex.Matcher matcher=java.util.regex.Pattern.compile("(?i)([0-9]+(?:\\.[0-9]+)?)\\s*(MHz|kHz|Hz)\\b").matcher(raw);
+                if(matcher.find())try{double v=Double.parseDouble(matcher.group(1));String unit=matcher.group(2);n=(long)(v*("MHz".equalsIgnoreCase(unit)?1000000:"kHz".equalsIgnoreCase(unit)?1000:1));}catch(Exception ignored){}
+            }
+        }
         return hzText(n);
     }
     public static String gpuClock(){return gpuFrequency("cur_freq");}
