@@ -1,4 +1,4 @@
-name: Android unsigned APK
+name: Android test-signed APK
 on:
   push:
     branches: [main]
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: opendevice-unsigned-main
+  group: opendevice-test-main
   cancel-in-progress: true
 jobs:
   build:
@@ -63,47 +63,37 @@ jobs:
           gradle-version: '8.9'
       - name: Assemble unsigned release APKs
         run: gradle --no-daemon :app:assembleRelease :legacy:assembleRelease
-      - name: Validate unsigned artifacts and align
+      - name: Sign both APKs with the fixed PUBLIC TEST key
         shell: bash
         run: |
           set -euo pipefail
           tools="$ANDROID_HOME/build-tools/35.0.0"
-          mkdir -p unsigned
+          mkdir -p test-signed
+          key="$RUNNER_TEMP/opendevice-public-test.pk8"
+          base64 --decode ci/public-test-key.pk8.b64 > "$key"
+          cert=ci/public-test-certificate.pem
+          expected="16f9451f80685723d6745883bbe3265123bb761ac59e933f5d9b6743ff262f91"
           for profile in modern legacy; do
-            if [[ "$profile" == modern ]]; then module=app; else module=legacy; fi
+            if [[ "$profile" == modern ]]; then module=app; min_sdk=23; else module=legacy; min_sdk=8; fi
             input="$module/build/outputs/apk/release/$module-release-unsigned.apk"
-            output="unsigned/OpenDevice-$profile-unsigned.apk"
+            aligned="$RUNNER_TEMP/$profile-aligned.apk"
+            output="test-signed/OpenDevice-$profile-test.apk"
             test -s "$input"
-            "$tools/zipalign" -f 4 "$input" "$output"
+            "$tools/zipalign" -f 4 "$input" "$aligned"
+            "$tools/apksigner" sign --key "$key" --cert "$cert" --min-sdk-version "$min_sdk" --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out "$output" "$aligned"
+            "$tools/apksigner" verify --verbose --print-certs --min-sdk-version "$min_sdk" "$output" > "test-signed/$profile-signature.txt"
+            actual=$(awk -F ': ' '/Signer #1 certificate SHA-256 digest:/ {print $2; exit}' "test-signed/$profile-signature.txt" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+            test "$actual" = "$expected"
             "$tools/zipalign" -c 4 "$output"
-            # Reject APKs with any v1 signature files or APK Signing Block.
-            python3 - "$output" <<'PY'
-          import sys, zipfile, struct
-          path = sys.argv[1]
-          with zipfile.ZipFile(path) as apk:
-              for name in apk.namelist():
-                  upper = name.upper()
-                  if upper.startswith("META-INF/") and (
-                      upper.endswith((".SF", ".RSA", ".DSA", ".EC"))
-                      or upper.split("/")[-1].startswith("SIG-")
-                  ):
-                      raise SystemExit("Unexpected v1 signature file: " + name)
-              central_offset = apk.start_dir
-          with open(path, "rb") as f:
-              if central_offset >= 24:
-                  f.seek(central_offset - 16)
-                  if f.read(16) == b"APK Sig Block 42":
-                      raise SystemExit("Unexpected APK Signing Block")
-          print("Unsigned APK verified:", path)
-          PY
+            echo "Verified public test signature: $profile $actual"
           done
-          cp source-commit.txt unsigned/
-          (cd unsigned && sha256sum *.apk > SHA256SUMS.txt)
-      - name: Upload unsigned APKs only
+          cp source-commit.txt test-signed/
+          (cd test-signed && sha256sum *.apk > SHA256SUMS.txt)
+      - name: Upload test-signed APKs
         uses: actions/upload-artifact@v4
         with:
-          name: OpenDevice-unsigned-APKs
-          path: unsigned/
+          name: OpenDevice-test-signed-APKs
+          path: test-signed/
           if-no-files-found: error
       - name: Android lint
         run: gradle --no-daemon --continue :app:lintRelease :legacy:lintRelease
