@@ -1,5 +1,6 @@
 package org.basicos.opendevice;
 import org.basicos.opendevice.root.RootDiagnostics;
+import org.basicos.opendevice.hardware.PublicHardware;
 
 import android.app.Activity;
 import android.app.ActivityManager;
@@ -127,7 +128,6 @@ public final class MainActivity extends Activity {
         if(rootAccess.isBusy())return;
         if(rootAccess.isGranted()){
             action(bi("Refresh root diagnostics","Root verilerini yenile"),()->runRoot());
-            action(bi("Lock root menu","Root menüsünü kilitle"),()->{rootAccess.lock();select(9);});
         }else action(bi("Request root access","Root izni iste"),()->new AlertDialog.Builder(this).setTitle("Root").setMessage(bi("Request superuser permission to read hardware diagnostics? No settings or files are modified.","Donanım bilgilerini okumak için süper kullanıcı izni istensin mi? Ayarlar veya dosyalar değiştirilmez.")).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->runRoot()).show());
     }
     private void runRoot(){
@@ -180,18 +180,19 @@ public final class MainActivity extends Activity {
         LinkedHashMap<String,String> m=new LinkedHashMap<>();
         switch(selected){
             case 0:
-                m.put("SoC",socName());String[] info=HardwareExtras.soc();m.put("CPU microarchitecture",info==null?NA:info[1]);m.put("Process",info==null?NA:info[2]);m.put("CPU utilization",HardwareExtras.percent(extras.sampleCpu()));m.put("GPU utilization",HardwareExtras.percent(extras.sampleGpu()));m.put("Governor",read("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"));m.put("CPU cores",String.valueOf(coreCount()));m.put("ABI",android.text.TextUtils.join(", ",Build.SUPPORTED_ABIS));m.put("Hardware",clean(Build.HARDWARE));
+                m.put("SoC",socName());String[] info=HardwareExtras.soc();m.put("CPU microarchitecture",info==null?NA:info[1]);m.put("Process",info==null?NA:info[2]);m.put("CPU utilization",HardwareExtras.percent(extras.sampleCpu()));m.put("GPU utilization",HardwareExtras.percent(extras.sampleGpu()));m.put("GPU clock",PublicHardware.gpuClock());m.put("Governor",read("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"));m.put("CPU cores",String.valueOf(coreCount()));m.put("ABI",android.text.TextUtils.join(", ",Build.SUPPORTED_ABIS));m.put("Hardware",clean(Build.HARDWARE));
                 for(int i=0;i<coreCount();i++){String base="/sys/devices/system/cpu/cpu"+i+"/cpufreq/";m.put("CPU "+i,mhz(base+"scaling_cur_freq"));m.put("CPU "+i+" max",mhz(base+"cpuinfo_max_freq"));}
                 m.put("GPU vendor",gpu[0]);m.put("GPU renderer",gpu[1]);m.put("OpenGL ES",gpu[2]);break;
             case 1:
                 DisplayMetrics d=getResources().getDisplayMetrics();ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);ActivityManager.MemoryInfo mem=new ActivityManager.MemoryInfo();am.getMemoryInfo(mem);
                 m.put("Manufacturer",clean(Build.MANUFACTURER));m.put("Brand",clean(Build.BRAND));m.put("Model",clean(Build.MODEL));m.put("Device",clean(Build.DEVICE));m.put("Board",clean(Build.BOARD));m.put("Display (app area)",d.widthPixels+" × "+d.heightPixels);m.put("Density",d.densityDpi+" dpi");m.put("Refresh rate",String.format(Locale.US,"%.1f Hz",getWindowManager().getDefaultDisplay().getRefreshRate()));m.put("Total RAM",mib(mem.totalMem));m.put("Available RAM",mib(mem.availMem));break;
             case 2:
-                m.put("Android version",clean(Build.VERSION.RELEASE));m.put("API level",String.valueOf(Build.VERSION.SDK_INT));m.put("Security patch",clean(Build.VERSION.SECURITY_PATCH));m.put("Build ID",clean(Build.ID));m.put("Kernel",clean(System.getProperty("os.version")));m.put("Architecture",clean(System.getProperty("os.arch")));m.put("Build type",clean(Build.TYPE));m.put("Uptime",android.os.SystemClock.elapsedRealtime()/60000+" min");break;
+                m.put("Android version",clean(Build.VERSION.RELEASE));m.put("API level",String.valueOf(Build.VERSION.SDK_INT));m.put("Security patch",clean(Build.VERSION.SECURITY_PATCH));m.put("Build ID",clean(Build.ID));m.put("Kernel",clean(System.getProperty("os.version")));m.put("Architecture",clean(System.getProperty("os.arch")));m.put("Build type",clean(Build.TYPE));m.put("SELinux mode",PublicHardware.selinux());m.put("Uptime",android.os.SystemClock.elapsedRealtime()/60000+" min");break;
             case 3:
                 Intent b=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));BatteryManager bm=(BatteryManager)getSystemService(BATTERY_SERVICE);
                 if(b!=null){int level=b.getIntExtra(BatteryManager.EXTRA_LEVEL,-1),scale=b.getIntExtra(BatteryManager.EXTRA_SCALE,-1);extras.batteryLevel=level>=0&&scale>0?100f*level/scale:Float.NaN;m.put("Level",level>=0&&scale>0?Math.round(100f*level/scale)+"%":NA);int status=b.getIntExtra(BatteryManager.EXTRA_STATUS,-1);m.put("Status",status==2?"Charging":status==3?"Discharging":status==4?"Not charging":status==5?"Full":NA);int health=b.getIntExtra(BatteryManager.EXTRA_HEALTH,-1);m.put("Health",health==2?"Good":health==3?"Overheat":health==4?"Dead":health==5?"Over voltage":health==7?"Cold":NA);int temp=b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,Integer.MIN_VALUE),voltage=b.getIntExtra(BatteryManager.EXTRA_VOLTAGE,-1);extras.batteryTemp=temp==Integer.MIN_VALUE?Float.NaN:temp/10f;m.put("Temperature",temp==Integer.MIN_VALUE?NA:String.format(Locale.US,"%.1f °C",temp/10f));m.put("Voltage",voltage>0?voltage+" mV":NA);m.put("Technology",clean(b.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY)));}
                 else m.put("Battery",NA);
+                m.put("Design capacity",PublicHardware.designCapacity());
                 if(bm!=null){long cur=bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW), charge=bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);m.put("Current",cur==Long.MIN_VALUE?NA:String.format(Locale.US,"%.1f mA",cur/1000.0));m.put("Remaining charge",charge<0?NA:String.format(Locale.US,"%.1f mAh",charge/1000.0));}break;
             case 4:
                 SensorManager sm=(SensorManager)getSystemService(SENSOR_SERVICE);if(sm!=null){int idx=1;for(Sensor s:sm.getSensorList(Sensor.TYPE_ALL))m.put("Sensor "+idx++,s.getName()+"\n"+s.getVendor());if(m.isEmpty())m.put("Sensors",NA);for(Map.Entry<Integer,Sensor> e:activeSensors.entrySet())m.put(e.getValue().getName()+" (live)",readings.containsKey(e.getKey())?readings.get(e.getKey()):NA);}break;
@@ -201,7 +202,7 @@ public final class MainActivity extends Activity {
                 if(Build.VERSION.SDK_INT>=29){android.os.PowerManager pm=(android.os.PowerManager)getSystemService(POWER_SERVICE);int status=pm.getCurrentThermalStatus();String[] names={"None","Light","Moderate","Severe","Critical","Emergency","Shutdown"};m.put("Thermal status",status>=0&&status<names.length?names[status]:NA);}else m.put("Thermal status",NA);
                 m.put("CPU temperature", "Not exposed by public Android API");break;
             case 7:
-                m.put("GPU vendor",gpu[0]);m.put("GPU renderer",gpu[1]);m.put("OpenGL ES",gpu[2]);m.put("Declared OpenGL ES",((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getDeviceConfigurationInfo().getGlEsVersion());HardwareExtras.graphics(this,m);break;
+                m.put("GPU utilization",HardwareExtras.percent(extras.sampleGpu()));m.put("GPU clock",PublicHardware.gpuClock());m.put("GPU vendor",gpu[0]);m.put("GPU renderer",gpu[1]);m.put("OpenGL ES",gpu[2]);m.put("Declared OpenGL ES",((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getDeviceConfigurationInfo().getGlEsVersion());HardwareExtras.graphics(this,m);break;
             case 8: m.put("Tests","Manual diagnostics");break;
             case 9:m.putAll(rootAccess.snapshot());break;
         }

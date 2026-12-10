@@ -1,5 +1,6 @@
 package org.basicos.opendevice.legacy;
 import org.basicos.opendevice.root.RootDiagnostics;
+import org.basicos.opendevice.hardware.PublicHardware;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -39,17 +40,16 @@ public final class LegacyActivity extends Activity {
         if(rootAccess.isBusy())return;
         Button request=new Button(this);request.setText(rootAccess.isGranted()?"Refresh root diagnostics":"Request root access");body.addView(request);
         request.setOnClickListener(new View.OnClickListener(){public void onClick(View v){if(rootAccess.isGranted())runRoot();else new AlertDialog.Builder(LegacyActivity.this).setTitle("Root").setMessage("Request superuser permission to read hardware diagnostics? No settings or files are modified.").setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,new android.content.DialogInterface.OnClickListener(){public void onClick(android.content.DialogInterface d,int n){runRoot();}}).show();}});
-        if(rootAccess.isGranted()){Button lock=new Button(this);lock.setText("Lock root menu");body.addView(lock);lock.setOnClickListener(new View.OnClickListener(){public void onClick(View v){rootAccess.lock();select(6);}});}
     }
     private void runRoot(){if(rootAccess.start(new RootDiagnostics.Callback(){public void onFinished(){runOnUiThread(new Runnable(){public void run(){if(!isFinishing()&&tab==6)select(6);}});}}))select(6);}
     @Override protected void onDestroy(){rootAccess.lock();super.onDestroy();}
     private String read(String path){try{BufferedReader r=new BufferedReader(new FileReader(path));try{String s=r.readLine();return s==null?"Unavailable":s.trim();}finally{r.close();}}catch(Exception e){return "Unavailable";}}
     private String mhz(String path){try{return Long.parseLong(read(path))/1000+" MHz";}catch(Exception e){return "Unavailable";}}
     private Map<String,String> data(){Map<String,String> m=new LinkedHashMap<String,String>();switch(tab){
-        case 0:m.put("Hardware",Build.HARDWARE);m.put("CPU ABI",Build.CPU_ABI);File[] cpus=new File("/sys/devices/system/cpu").listFiles();int count=0;if(cpus!=null)for(File c:cpus)if(c.getName().matches("cpu[0-9]+")){count++;m.put(c.getName(),mhz(c.getPath()+"/cpufreq/scaling_cur_freq"));}m.put("CPU cores",String.valueOf(count==0?Runtime.getRuntime().availableProcessors():count));break;
+        case 0:m.put("Hardware",Build.HARDWARE);m.put("CPU ABI",Build.CPU_ABI);File[] cpus=new File("/sys/devices/system/cpu").listFiles();int count=0;if(cpus!=null)for(File c:cpus)if(c.getName().matches("cpu[0-9]+")){count++;m.put(c.getName(),mhz(c.getPath()+"/cpufreq/scaling_cur_freq"));}m.put("CPU cores",String.valueOf(count==0?Runtime.getRuntime().availableProcessors():count));m.put("GPU utilization",PublicHardware.gpuLoadText());m.put("GPU clock",PublicHardware.gpuClock());break;
         case 1:m.put("Manufacturer",Build.MANUFACTURER);m.put("Model",Build.MODEL);m.put("Board",Build.BOARD);m.put("Display",getResources().getDisplayMetrics().widthPixels+" × "+getResources().getDisplayMetrics().heightPixels);m.put("RAM",read("/proc/meminfo"));break;
-        case 2:m.put("Android",Build.VERSION.RELEASE);m.put("API",String.valueOf(Build.VERSION.SDK_INT));m.put("Kernel",System.getProperty("os.version"));m.put("Build",Build.ID);break;
-        case 3:Intent b=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));if(b!=null){int level=b.getIntExtra(BatteryManager.EXTRA_LEVEL,-1),scale=b.getIntExtra(BatteryManager.EXTRA_SCALE,-1);m.put("Level",level>=0&&scale>0?100*level/scale+"%":"Unavailable");int temp=b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,Integer.MIN_VALUE);m.put("Temperature",temp==Integer.MIN_VALUE?"Unavailable":temp/10.0+" °C");int volt=b.getIntExtra(BatteryManager.EXTRA_VOLTAGE,-1);m.put("Voltage",volt>0?volt+" mV":"Unavailable");}break;
+        case 2:m.put("Android",Build.VERSION.RELEASE);m.put("API",String.valueOf(Build.VERSION.SDK_INT));m.put("Kernel",System.getProperty("os.version"));m.put("Build",Build.ID);m.put("SELinux mode",PublicHardware.selinux());break;
+        case 3:Intent b=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));if(b!=null){int level=b.getIntExtra(BatteryManager.EXTRA_LEVEL,-1),scale=b.getIntExtra(BatteryManager.EXTRA_SCALE,-1);m.put("Level",level>=0&&scale>0?100*level/scale+"%":"Unavailable");int temp=b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,Integer.MIN_VALUE);m.put("Temperature",temp==Integer.MIN_VALUE?"Unavailable":temp/10.0+" °C");int volt=b.getIntExtra(BatteryManager.EXTRA_VOLTAGE,-1);m.put("Voltage",volt>0?volt+" mV":"Unavailable");}m.put("Design capacity",PublicHardware.designCapacity());break;
         case 4:SensorManager sm=(SensorManager)getSystemService(SENSOR_SERVICE);int i=1;if(sm!=null)for(Sensor sensor:sm.getSensorList(Sensor.TYPE_ALL))m.put("Sensor "+i++,sensor.getName()+" / "+sensor.getVendor());break;
         case 5:try{StatFs st=new StatFs(Environment.getDataDirectory().getPath());m.put("Total",(long)st.getBlockCount()*st.getBlockSize()/1048576+" MiB");m.put("Available",(long)st.getAvailableBlocks()*st.getBlockSize()/1048576+" MiB");}catch(Exception e){m.put("Storage","Unavailable");}break;
         case 6:m.putAll(rootAccess.snapshot());break;

@@ -10,7 +10,8 @@ Independent open-source Android hardware information and diagnostics. Native Jav
 - Live CPU/GPU and battery graphs where readings are available; OpenGL ES and Android-declared Vulkan capabilities.
 - Local CPU benchmark, display and touch tests; consent-based report sharing.
 - Turkish/English, AMOLED, custom accent, text size, refresh interval, row density, visible tabs and individual fields, startup tab and reset.
-- Root tab: explicit superuser request, read-only hardware snapshots, manual refresh and lock; available in both builds.
+- Non-root GPU utilization/clock (SOC and Graphics), battery design capacity (Battery), and SELinux mode (System) where readable.
+- Root tab: explicit superuser request, read-only hardware snapshots, manual refresh; available in both builds.
 - Android 2.2+ is the compatibility goal; Legacy provides basic data and limited customization.
 
 See [customization](docs/customization.md) and [hardware data](docs/hardware-sources.md). Hardware coverage is incomplete; inaccessible values remain unavailable. Modern Android often blocks CPU/GPU load. Translation is partial.
