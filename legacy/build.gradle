@@ -13,6 +13,11 @@ android {
     buildTypes {
         release { signingConfig = null }
     }
+    // Legacy is distributed outside Google Play to support old Android devices.
+    // Keep all other lint checks active.
+    lint {
+        disable 'ExpiredTargetSdkVersion'
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
