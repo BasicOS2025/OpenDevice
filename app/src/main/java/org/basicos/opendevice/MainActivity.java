@@ -202,7 +202,7 @@ public final class MainActivity extends Activity {
                 if(Build.VERSION.SDK_INT>=29){android.os.PowerManager pm=(android.os.PowerManager)getSystemService(POWER_SERVICE);int status=pm.getCurrentThermalStatus();String[] names={"None","Light","Moderate","Severe","Critical","Emergency","Shutdown"};m.put("Thermal status",status>=0&&status<names.length?names[status]:NA);}else m.put("Thermal status",NA);
                 m.put("CPU temperature", "Not exposed by public Android API");break;
             case 7:
-                m.put("GPU utilization",HardwareExtras.percent(extras.sampleGpu()));m.put("GPU clock",PublicHardware.gpuClock());m.put("GPU vendor",gpu[0]);m.put("GPU renderer",gpu[1]);m.put("OpenGL ES",gpu[2]);m.put("Declared OpenGL ES",((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getDeviceConfigurationInfo().getGlEsVersion());HardwareExtras.graphics(this,m);break;
+                m.put("GPU vendor",gpu[0]);m.put("GPU renderer",gpu[1]);m.put("OpenGL ES",gpu[2]);m.put("Declared OpenGL ES",((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getDeviceConfigurationInfo().getGlEsVersion());HardwareExtras.graphics(this,m);break;
             case 8: m.put("Tests","Manual diagnostics");break;
             case 9:m.putAll(rootAccess.snapshot());break;
         }
