@@ -34,6 +34,7 @@ public final class PublicHardware {
         if(pair.length==2)try{long busy=Long.parseLong(pair[0]),total=Long.parseLong(pair[1]);if(total>0&&busy>=0&&busy<=total)return 100f*busy/total;}catch(Exception ignored){}
         // Only interpret vendor values when their unit is explicit.
         String mali=read("/sys/class/misc/mali0/device/utilization");if(mali.endsWith("%"))return percent(mali);
+        for(java.io.File node:devfreq()){if(!named(node,GPU_NAMES))continue;String load=read(new java.io.File(node,"load").getPath());if(load.endsWith("%")){p=percent(load);if(!Float.isNaN(p))return p;}}
         return Float.NaN;
     }
     public static String gpuLoadText(){float value=gpuLoad();return Float.isNaN(value)?NA:String.format(Locale.US,"%.1f%%",value);}
@@ -44,6 +45,7 @@ public final class PublicHardware {
         else if("max_freq".equals(field))n=positive(KGSL+"max_gpuclk");
         if(n<0)n=positive(KGSL+"devfreq/"+field);
         if(n<0)n=devfreqHz(GPU_NAMES,field);
+        if(n<0&&!"cur_freq".equals(field)){String values=read(KGSL+"devfreq/available_frequencies");if(values.length()==0)for(java.io.File node:devfreq())if(named(node,GPU_NAMES)){values=read(new java.io.File(node,"available_frequencies").getPath());if(values.length()>0)break;}long bound="min_freq".equals(field)?Long.MAX_VALUE:-1;for(String value:values.split("\\s+"))try{long hz=Long.parseLong(value);if(hz>0)bound="min_freq".equals(field)?Math.min(bound,hz):Math.max(bound,hz);}catch(Exception ignored){}if(bound!=Long.MAX_VALUE&&bound>0)n=bound;}
         if(n<0&&"cur_freq".equals(field))n=positive("/sys/kernel/tegra_gpu/gpu_rate");
         return hzText(n);
     }
