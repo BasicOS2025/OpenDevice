@@ -1,0 +1,3 @@
+# SoC brand marks
+
+Offline Canvas paths for qualcomm, snapdragon, mediatek, samsung, nvidia, intel, amd, google, huawei, broadcom. Other vendors (UNISOC, Rockchip, Allwinner, Amlogic) and unknown chips use a generic CPU glyph with a text label. Identifies reported SoC manufacturer/model, hardware/board or CPU vendor identifiers, not handset brand. No CPU-Z artwork, code, network or additional permissions. Source: https://github.com/simple-icons/simple-icons/tree/218d8bebc0e87bba0dd5a998efca87d0bff05379/icons (CC0-1.0 collection; marks remain trademarks of their respective owners, identification only, no endorsement). Physical device testing remains necessary.

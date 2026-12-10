@@ -116,7 +116,7 @@ public final class MainActivity extends Activity {
     private void select(int n){
         selected=n; for(int i=0;i<TABS.length;i++){tabLabels[i].setTextColor(i==n?ACCENT:MUTED);tabLines[i].setBackgroundColor(i==n?ACCENT:Color.TRANSPARENT);tabLabels[i].setSelected(i==n);if(icons)tabLabels[i].setCompoundDrawablesWithIntrinsicBounds(null,MaterialIcons.drawable(this,TABS[i],i==n?ACCENT:MUTED,24),null,null);}
         body.removeAllViews();values.clear();graphs.clear();scroll.scrollTo(0,0);configureSensors();
-        if(n==0){TextView h=label(socName(),22,INK);h.setTypeface(null,android.graphics.Typeface.BOLD);h.setPadding(dp(18),dp(20),dp(18),dp(20));body.addView(h);line(body);}
+        if(n==0){body.addView(org.basicos.opendevice.ui.SocBrand.header(this,socName(),INK,Math.round(22*textPercent/100f),MUTED));line(body);}
         for(Map.Entry<String,String> e: data().entrySet())if(rowVisible(e.getKey(),e.getValue()))addRow(e.getKey(),e.getValue());
         if(showGraphs&&n==0){addGraph("CPU utilization",100);addGraph("GPU utilization",100);} if(showGraphs&&n==3){addGraph("Battery level",100);addGraph("Battery temperature (°C)",60);} if(n==8) addTests();if(n==9)addRootControls();
     }
