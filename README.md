@@ -2,7 +2,7 @@
 
 **Know your device. Own your data.**
 
-Independent open-source Android hardware information and diagnostics. Native Java, purple tabbed interface, no internet permission, ads or analytics.
+Independent open-source Android hardware information and diagnostics. Native Java, purple tabbed interface, no internet permission, ads or analytics. ACCESS_WIFI_STATE is used for supported Wi-Fi standards only; no network identifiers are collected.
 
 ## 0.1.0-alpha (versionCode 1)
 
@@ -11,6 +11,8 @@ Independent open-source Android hardware information and diagnostics. Native Jav
 - Local CPU benchmark, display and touch tests; consent-based report sharing.
 - Turkish/English, AMOLED, custom accent, text size, refresh interval, row density, visible tabs and individual fields, startup tab and reset.
 - Non-root GPU utilization/clock (SOC only), battery design capacity (Battery), and SELinux mode (System) where readable.
+- SYSTEM includes Android modding, codec enumeration and compatibility. CAMERA, CONNECTIVITY and DISPLAY are separate tabs in both builds.
+- Offline Google Material Icons, configurable tab icons, custom toolbar icon imported from local images; pinned custom home-screen shortcut on Android 8+ where supported. The installed launcher icon cannot be changed arbitrarily.
 - Root tab: explicit superuser request, read-only hardware snapshots, manual refresh; available in both builds.
 - Android 2.2+ is the compatibility goal; Legacy provides basic data and limited customization.
 
