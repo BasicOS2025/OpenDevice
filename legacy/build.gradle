@@ -1,22 +1,18 @@
 plugins { id 'com.android.application' }
 android {
     namespace 'org.basicos.opendevice.legacy'
-    compileSdk 35
+    compileSdk 37
+    buildToolsVersion '36.0.0'
     defaultConfig {
         applicationId 'org.basicos.opendevice'
         minSdk 8
-        targetSdk 22
+        targetSdk 37
         versionCode 1
         versionName '0.1.0-alpha'
     }
     sourceSets { main.java.srcDir '../shared/src/main/java' }
     buildTypes {
         release { signingConfig = null }
-    }
-    // Legacy is distributed outside Google Play to support old Android devices.
-    // Keep all other lint checks active.
-    lint {
-        disable 'ExpiredTargetSdkVersion'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8

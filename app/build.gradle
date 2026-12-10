@@ -1,11 +1,12 @@
 plugins { id 'com.android.application' }
 android {
     namespace 'org.basicos.opendevice'
-    compileSdk 35
+    compileSdk 37
+    buildToolsVersion '36.0.0'
     defaultConfig {
         applicationId 'org.basicos.opendevice'
         minSdk 23
-        targetSdk 35
+        targetSdk 37
         versionCode 1
         versionName '0.1.0-alpha'
     }
