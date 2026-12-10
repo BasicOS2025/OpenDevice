@@ -1,0 +1,1 @@
+İşlemci, grafik birimi, sistem, bellek, pil, sensörler, depolama ve termal bilgileri. Tema, renk, görünür alanlar ve yenileme aralığı özelleştirilebilir. İnternet izni, reklam ve analitik yoktur.

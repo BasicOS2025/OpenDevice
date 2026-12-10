@@ -1,0 +1,16 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'io.github.basicos2025.opendevice.legacy'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'io.github.basicos2025.opendevice.legacy'
+        minSdk 8
+        targetSdk 22
+        versionCode 1
+        versionName '0.1.0-alpha'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}

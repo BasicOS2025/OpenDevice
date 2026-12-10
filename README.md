@@ -2,39 +2,28 @@
 
 **Know your device. Own your data.**
 
-A lightweight, open-source Android hardware information utility inspired by the familiar tabbed layout of hardware information apps. Independent project; not affiliated with CPU-Z or AIDA64.
+Independent open-source Android hardware information and diagnostics. Native Java, purple tabbed interface, no internet permission, ads or analytics.
 
-## 0.1.0-alpha
+## 0.1.0-alpha (versionCode 1)
 
-- SOC: hardware identifier, CPU core count, ABI, per-core frequency when readable, OpenGL ES GPU information.
-- Device: manufacturer, model, board, display metrics and RAM.
-- System: Android version, security patch, kernel, architecture, uptime.
-- Battery: level, status, health status, temperature, voltage, current and remaining charge where exposed.
-- Sensors: installed sensors and vendors.
-- Storage: internal data volume capacity and free space.
-- Thermal: Android system thermal status (Android 10+).
-- Purple toolbar, scrollable tabs, two-column information rows and periodic foreground refresh.
-- Native Java UI, no third-party runtime libraries, no internet permission, no ads or analytics.
+- SoC, CPU frequencies, microarchitecture and process for known identifiers; GPU, system, RAM, battery, sensors, storage and thermal state.
+- Live CPU/GPU and battery graphs where readings are available; OpenGL ES and Android-declared Vulkan capabilities.
+- Local CPU benchmark, display and touch tests; consent-based report sharing.
+- Turkish/English, AMOLED, custom accent, text size, refresh interval, row density, visible tabs and individual fields, startup tab and reset.
+- Separate experimental Android 2.2+ Legacy module with basic data and limited customization.
 
-Android 6.0+ (API 23) intended; not yet device-tested. Values blocked by the OS appear as `Unavailable`; no invented SoC, GPU load, or temperature values. RAM and storage refer to OS-reported values. Battery health status is not a measured capacity percentage.
+See [customization](docs/customization.md) and [hardware data](docs/hardware-sources.md). Hardware coverage is incomplete; inaccessible values remain unavailable. Modern Android often blocks CPU/GPU load. Translation is partial.
 
 ## Build
 
-JDK 17, Android SDK 35, Gradle 8.9. This starter uses installed Gradle (no wrapper is bundled).
+JDK 17, Gradle 8.9, Android SDK 35.
 
 ```sh
-gradle :app:assembleDebug :app:lintDebug
+gradle :app:assembleDebug :app:lintDebug :legacy:assembleDebug
 ```
 
-The GitHub Actions workflow builds a debug-signed test APK; release signing is not configured. No production APK is claimed yet.
-
-## Roadmap
-
-- Dark/AMOLED theme and Turkish localization.
-- Verified SoC identification database, GPU load and CPU topology where exposed.
-- Sensor live readings, thermal and battery history, export with user approval.
-- Test Android 6–current and low-RAM devices; measure APK and memory footprint.
+Modern: minSdk 23, targetSdk 35. Legacy: minSdk 8, targetSdk 22, separate application ID. The Legacy target is an experimental compatibility goal, not verified on Android 2.2. CI produces debug-signed artifacts; production signing is not configured. Builds and device tests are not yet verified. [F-Droid preparation](docs/fdroid.md).
 
 ## License
 
-Apache License 2.0.
+Apache 2.0.

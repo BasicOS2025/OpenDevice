@@ -1,0 +1,46 @@
+package io.github.basicos2025.opendevice.legacy;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.hardware.Sensor;
+import android.hardware.SensorManager;
+import android.os.*;
+import android.view.*;
+import android.widget.*;
+import java.io.*;
+import java.util.*;
+
+public final class LegacyActivity extends Activity {
+    private final String[] tabs={"SOC","DEVICE","SYSTEM","BATTERY","SENSORS","STORAGE"};
+    private final Handler handler=new Handler();
+    private final Map<String,TextView> values=new LinkedHashMap<String,TextView>();
+    private final TextView[] buttons=new TextView[tabs.length];
+    private LinearLayout body;private ScrollView scroll;private int tab,accent,fg,bg,interval;private boolean dark;
+    private final Runnable refresh=new Runnable(){public void run(){for(Map.Entry<String,String> e:data().entrySet()){TextView t=values.get(e.getKey());if(t!=null)t.setText(e.getValue());}if(interval>0)handler.postDelayed(this,interval);}};
+    protected void onCreate(Bundle state){super.onCreate(state);layout();}
+    private void layout(){SharedPreferences p=getPreferences(0);dark=p.getBoolean("dark",false);interval=p.getInt("interval",2000);accent=p.getInt("accent",0xff6200ee);fg=dark?Color.WHITE:Color.BLACK;bg=dark?Color.BLACK:Color.WHITE;
+        LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(bg);setContentView(root);
+        LinearLayout bar=new LinearLayout(this);bar.setBackgroundColor(accent);TextView header=text("OpenDevice Legacy",22,Color.WHITE);header.setPadding(dp(12),dp(12),0,dp(12));bar.addView(header,new LinearLayout.LayoutParams(0,-2,1));Button menu=new Button(this);menu.setText("⋮");bar.addView(menu);menu.setOnClickListener(new View.OnClickListener(){public void onClick(View v){settings();}});root.addView(bar);
+        HorizontalScrollView hsv=new HorizontalScrollView(this);LinearLayout strip=new LinearLayout(this);hsv.addView(strip);root.addView(hsv);
+        for(int i=0;i<tabs.length;i++){final int n=i;TextView b=text(tabs[i],14,fg);b.setGravity(Gravity.CENTER);b.setPadding(dp(16),dp(12),dp(16),dp(12));strip.addView(b);buttons[i]=b;b.setOnClickListener(new View.OnClickListener(){public void onClick(View v){select(n);}});}
+        scroll=new ScrollView(this);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));body=new LinearLayout(this);body.setOrientation(1);scroll.addView(body);select(tab);}
+    private void settings(){new AlertDialog.Builder(this).setTitle("Customize").setItems(new String[]{"Toggle AMOLED","Accent color","Refresh interval","Refresh now"},new android.content.DialogInterface.OnClickListener(){public void onClick(android.content.DialogInterface d,int n){if(n==0){getPreferences(0).edit().putBoolean("dark",!dark).commit();layout();}else if(n==1){final int[] c={0xff6200ee,0xff1565c0,0xff00695c,0xffad1457};new AlertDialog.Builder(LegacyActivity.this).setItems(new String[]{"Purple","Blue","Teal","Pink"},new android.content.DialogInterface.OnClickListener(){public void onClick(android.content.DialogInterface a,int i){getPreferences(0).edit().putInt("accent",c[i]).commit();layout();}}).show();}else if(n==2){final int[] ms={0,1000,2000,5000,10000};new AlertDialog.Builder(LegacyActivity.this).setItems(new String[]{"Manual","1 s","2 s","5 s","10 s"},new android.content.DialogInterface.OnClickListener(){public void onClick(android.content.DialogInterface a,int i){getPreferences(0).edit().putInt("interval",ms[i]).commit();layout();handler.removeCallbacks(refresh);handler.post(refresh);}}).show();}else select(tab);}}).show();}
+    protected void onResume(){super.onResume();handler.removeCallbacks(refresh);handler.post(refresh);}
+    protected void onPause(){handler.removeCallbacks(refresh);super.onPause();}
+    private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
+    private TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextColor(color);t.setTextSize(size);return t;}
+    private void select(int n){tab=n;for(int i=0;i<buttons.length;i++){buttons[i].setTextColor(i==n?(dark?0xffc9a7ff:accent):fg);}body.removeAllViews();values.clear();scroll.scrollTo(0,0);for(Map.Entry<String,String> e:data().entrySet()){LinearLayout row=new LinearLayout(this);row.setPadding(dp(12),dp(8),dp(12),dp(8));row.addView(text(e.getKey(),16,fg),new LinearLayout.LayoutParams(0,-2,45));TextView v=text(e.getValue(),16,dark?0xffc9a7ff:accent);row.addView(v,new LinearLayout.LayoutParams(0,-2,55));values.put(e.getKey(),v);body.addView(row);View line=new View(this);line.setBackgroundColor(dark?0xff303030:0xffdddddd);body.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));}}
+    private String read(String path){try{BufferedReader r=new BufferedReader(new FileReader(path));try{String s=r.readLine();return s==null?"Unavailable":s.trim();}finally{r.close();}}catch(Exception e){return "Unavailable";}}
+    private String mhz(String path){try{return Long.parseLong(read(path))/1000+" MHz";}catch(Exception e){return "Unavailable";}}
+    private Map<String,String> data(){Map<String,String> m=new LinkedHashMap<String,String>();switch(tab){
+        case 0:m.put("Hardware",Build.HARDWARE);m.put("CPU ABI",Build.CPU_ABI);File[] cpus=new File("/sys/devices/system/cpu").listFiles();int count=0;if(cpus!=null)for(File c:cpus)if(c.getName().matches("cpu[0-9]+")){count++;m.put(c.getName(),mhz(c.getPath()+"/cpufreq/scaling_cur_freq"));}m.put("CPU cores",String.valueOf(count==0?Runtime.getRuntime().availableProcessors():count));break;
+        case 1:m.put("Manufacturer",Build.MANUFACTURER);m.put("Model",Build.MODEL);m.put("Board",Build.BOARD);m.put("Display",getResources().getDisplayMetrics().widthPixels+" × "+getResources().getDisplayMetrics().heightPixels);m.put("RAM",read("/proc/meminfo"));break;
+        case 2:m.put("Android",Build.VERSION.RELEASE);m.put("API",String.valueOf(Build.VERSION.SDK_INT));m.put("Kernel",System.getProperty("os.version"));m.put("Build",Build.ID);break;
+        case 3:Intent b=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));if(b!=null){int level=b.getIntExtra(BatteryManager.EXTRA_LEVEL,-1),scale=b.getIntExtra(BatteryManager.EXTRA_SCALE,-1);m.put("Level",level>=0&&scale>0?100*level/scale+"%":"Unavailable");int temp=b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,Integer.MIN_VALUE);m.put("Temperature",temp==Integer.MIN_VALUE?"Unavailable":temp/10.0+" °C");int volt=b.getIntExtra(BatteryManager.EXTRA_VOLTAGE,-1);m.put("Voltage",volt>0?volt+" mV":"Unavailable");}break;
+        case 4:SensorManager sm=(SensorManager)getSystemService(SENSOR_SERVICE);int i=1;if(sm!=null)for(Sensor sensor:sm.getSensorList(Sensor.TYPE_ALL))m.put("Sensor "+i++,sensor.getName()+" / "+sensor.getVendor());break;
+        case 5:try{StatFs st=new StatFs(Environment.getDataDirectory().getPath());m.put("Total",(long)st.getBlockCount()*st.getBlockSize()/1048576+" MiB");m.put("Available",(long)st.getAvailableBlocks()*st.getBlockSize()/1048576+" MiB");}catch(Exception e){m.put("Storage","Unavailable");}break;
+    }return m;}
+}

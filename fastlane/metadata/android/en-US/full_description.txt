@@ -1,0 +1,1 @@
+Inspect CPU, GPU, system, memory, battery, sensors, storage, thermal state and graphics capabilities. Customize the theme, colors, visible fields and refresh interval. No internet permission, ads, analytics or accounts.

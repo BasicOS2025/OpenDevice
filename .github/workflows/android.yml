@@ -19,8 +19,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
+      - run: gradle --no-daemon :app:assembleDebug :app:lintDebug :legacy:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: OpenDevice-debug
           path: app/build/outputs/apk/debug/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenDevice-Legacy-debug
+          path: legacy/build/outputs/apk/debug/*.apk
