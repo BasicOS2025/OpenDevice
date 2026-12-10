@@ -8,6 +8,8 @@ import android.content.IntentFilter;
 import android.graphics.Color;
 import android.hardware.Sensor;
 import android.hardware.SensorManager;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -36,8 +38,16 @@ import javax.microedition.khronos.opengles.GL10;
 
 public final class MainActivity extends Activity {
     private static final String NA = "Unavailable";
-    private static final int PURPLE = 0xff6200ee, INK = 0xff3700b3, LINE = 0xffdddddd;
-    private static final String[] TABS = {"SOC", "DEVICE", "SYSTEM", "BATTERY", "SENSORS", "STORAGE", "THERMAL"};
+    private static final int PURPLE = 0xff6200ee;
+    private int INK=0xff3700b3, LINE=0xffdddddd, FG=Color.BLACK, BG=Color.WHITE, MUTED=0xff666666, ACCENT=PURPLE;
+    private boolean dark, tr;
+    private boolean resumed;
+    private final HardwareExtras extras=new HardwareExtras();
+    private final Map<Integer,String> readings=new java.util.HashMap<>();
+    private final Map<Integer,Sensor> activeSensors=new java.util.HashMap<>();
+    private final SensorEventListener listener=new SensorEventListener(){public void onAccuracyChanged(Sensor s,int a){} public void onSensorChanged(SensorEvent e){StringBuilder b=new StringBuilder(); for(int j=0;j<Math.min(3,e.values.length);j++){if(j>0)b.append(" / ");b.append(String.format(Locale.US,"%.2f",e.values[j]));}readings.put(e.sensor.getType(),b.toString());}};
+    private final Map<String,HardwareExtras.Graph> graphs=new LinkedHashMap<>();
+    private static final String[] TABS = {"SOC", "DEVICE", "SYSTEM", "BATTERY", "SENSORS", "STORAGE", "THERMAL", "GRAPHICS", "TESTS"};
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Map<String,TextView> values = new LinkedHashMap<>();
     private final TextView[] tabLabels = new TextView[TABS.length];
@@ -52,8 +62,11 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        dark=getPreferences(0).getBoolean("dark",false); tr=getPreferences(0).getBoolean("turkish","tr".equals(Locale.getDefault().getLanguage()));
+        if(dark){BG=Color.BLACK;FG=0xffeeeeee;INK=0xffc9a7ff;LINE=0xff303030;MUTED=0xffaaaaaa;ACCENT=0xffbb86fc;setTheme(android.R.style.Theme_Material_NoActionBar);}
+        getWindow().setNavigationBarColor(BG);getWindow().getDecorView().setSystemUiVisibility(!dark&&Build.VERSION.SDK_INT>=26?View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0);
         if (state != null) selected = Math.max(0, Math.min(TABS.length - 1, state.getInt("tab")));
-        root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(Color.WHITE);
+        root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(BG);
         setContentView(root);
         if (Build.VERSION.SDK_INT >= 35) root.setOnApplyWindowInsetsListener((v, insets) -> {
             android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -70,7 +83,7 @@ public final class MainActivity extends Activity {
         LinearLayout strip = new LinearLayout(this); tabs.addView(strip); root.addView(tabs,new LinearLayout.LayoutParams(-1,dp(48)));
         for(int i=0;i<TABS.length;i++) {
             final int index=i; LinearLayout item=new LinearLayout(this); item.setOrientation(LinearLayout.VERTICAL);
-            TextView t=label(TABS[i],14,0xff666666); t.setGravity(Gravity.CENTER); t.setTypeface(null,1); t.setPadding(dp(16),0,dp(16),0);
+            TextView t=label(t(TABS[i]),14,MUTED); t.setGravity(Gravity.CENTER); t.setTypeface(null,1); t.setPadding(dp(16),0,dp(16),0);
             item.addView(t,new LinearLayout.LayoutParams(-1,0,1)); View indicator=new View(this); item.addView(indicator,new LinearLayout.LayoutParams(-1,dp(3)));
             strip.addView(item,new LinearLayout.LayoutParams(-2,-1)); tabLabels[i]=t; tabLines[i]=indicator;
             item.setOnClickListener(v -> select(index)); item.setFocusable(true);
@@ -81,35 +94,46 @@ public final class MainActivity extends Activity {
         gpu=readGpu(); select(selected);
     }
     @Override protected void onSaveInstanceState(Bundle state){ state.putInt("tab",selected); super.onSaveInstanceState(state); }
-    @Override protected void onResume(){ super.onResume(); handler.removeCallbacks(refresh); handler.post(refresh); }
-    @Override protected void onPause(){ handler.removeCallbacks(refresh); super.onPause(); }
+    @Override protected void onResume(){ super.onResume(); resumed=true;configureSensors();handler.removeCallbacks(refresh); handler.post(refresh); }
+    @Override protected void onPause(){ resumed=false;configureSensors();handler.removeCallbacks(refresh); super.onPause(); }
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private TextView label(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);return t;}
     private void line(LinearLayout parent){View v=new View(this);v.setBackgroundColor(LINE);parent.addView(v,new LinearLayout.LayoutParams(-1,dp(1)));}
     private void select(int n){
-        selected=n; for(int i=0;i<TABS.length;i++){tabLabels[i].setTextColor(i==n?PURPLE:0xff666666);tabLines[i].setBackgroundColor(i==n?PURPLE:Color.TRANSPARENT);tabLabels[i].setSelected(i==n);}
-        body.removeAllViews();values.clear();scroll.scrollTo(0,0);
+        selected=n; for(int i=0;i<TABS.length;i++){tabLabels[i].setTextColor(i==n?ACCENT:MUTED);tabLines[i].setBackgroundColor(i==n?ACCENT:Color.TRANSPARENT);tabLabels[i].setSelected(i==n);}
+        body.removeAllViews();values.clear();graphs.clear();scroll.scrollTo(0,0);configureSensors();
         if(n==0){TextView h=label(socName(),22,INK);h.setTypeface(null,1);h.setPadding(dp(18),dp(20),dp(18),dp(20));body.addView(h);line(body);}
         for(Map.Entry<String,String> e: data().entrySet())addRow(e.getKey(),e.getValue());
+        if(n==0){addGraph("CPU utilization",100);addGraph("GPU utilization",100);} if(n==3){addGraph("Battery level",100);addGraph("Battery temperature (°C)",60);} if(n==8) addTests();
     }
     private void addRow(String key,String value){
         LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(dp(16),dp(9),dp(16),dp(9));r.setMinimumHeight(dp(44));
-        TextView k=label(key,16,Color.BLACK);TextView v=label(value,16,INK);v.setTextIsSelectable(true);
+        TextView k=label(t(key),16,FG);TextView v=label(t(value),16,INK);v.setTextIsSelectable(true);
         r.addView(k,new LinearLayout.LayoutParams(0,-2,45));r.addView(v,new LinearLayout.LayoutParams(0,-2,55));body.addView(r);line(body);values.put(key,v);
     }
-    private void updateValues(){for(Map.Entry<String,String> e:data().entrySet()){TextView t=values.get(e.getKey());if(t!=null&&!e.getValue().contentEquals(t.getText()))t.setText(e.getValue());}}
-    private void showMenu(View anchor){PopupMenu p=new PopupMenu(this,anchor);p.getMenu().add("Refresh");p.getMenu().add("About");p.setOnMenuItemClickListener(i->{if(i.getTitle().equals("Refresh")){gpu=readGpu();select(selected);}else new AlertDialog.Builder(this).setTitle("OpenDevice 0.1.0-alpha").setMessage("Open-source Android hardware information. No internet permission or telemetry. Unavailable means the platform did not expose a value.").setPositiveButton("OK",null).show();return true;});p.show();}
+    private void updateValues(){for(Map.Entry<String,String> e:data().entrySet()){TextView t=values.get(e.getKey());if(t!=null&&!t(e.getValue()).contentEquals(t.getText()))t.setText(t(e.getValue()));} if(selected==0){point("CPU utilization",extras.cpuLoad);point("GPU utilization",extras.gpuLoad);} if(selected==3){point("Battery level",extras.batteryLevel);point("Battery temperature (°C)",extras.batteryTemp);}}
+    private String t(String s){return tr?HardwareExtras.tr(s):s;}
+    private void configureSensors(){SensorManager sm=(SensorManager)getSystemService(SENSOR_SERVICE);if(sm==null)return;sm.unregisterListener(listener);activeSensors.clear();readings.clear();if(resumed&&selected==4){for(int type:new int[]{Sensor.TYPE_ACCELEROMETER,Sensor.TYPE_GYROSCOPE,Sensor.TYPE_LIGHT,Sensor.TYPE_PROXIMITY,Sensor.TYPE_MAGNETIC_FIELD,Sensor.TYPE_PRESSURE}){Sensor sensor=sm.getDefaultSensor(type);if(sensor!=null&&sm.registerListener(listener,sensor,SensorManager.SENSOR_DELAY_NORMAL))activeSensors.put(type,sensor);}}}
+    private void addGraph(String name,float max){TextView title=label(t(name),15,FG);title.setPadding(dp(16),dp(8),dp(16),0);body.addView(title);HardwareExtras.Graph g=new HardwareExtras.Graph(this,ACCENT,LINE,FG,max);body.addView(g,new LinearLayout.LayoutParams(-1,dp(92)));graphs.put(name,g);}
+    private void point(String name,float v){HardwareExtras.Graph g=graphs.get(name);if(g!=null)g.add(v);}
+    private void action(String name,Runnable run){android.widget.Button b=new android.widget.Button(this);b.setText(t(name));body.addView(b);b.setOnClickListener(v->run.run());}
+    private void addTests(){
+        action("CPU benchmark",()->{new AlertDialog.Builder(this).setTitle(t("CPU benchmark")).setMessage(t("Short single-thread integer test. Results are device-local and not a standardized score.")).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->{new Thread(()->{String result=HardwareExtras.benchmark();runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())new AlertDialog.Builder(this).setTitle(t("CPU benchmark")).setMessage(result).setPositiveButton(android.R.string.ok,null).show();});}).start();}).show();});
+        action("Display test",()->{android.app.Dialog d=new android.app.Dialog(this,android.R.style.Theme_Black_NoTitleBar_Fullscreen);View v=new View(this);int[] colors={Color.RED,Color.GREEN,Color.BLUE,Color.WHITE,Color.BLACK};int[] i={0};v.setBackgroundColor(colors[0]);v.setContentDescription(t("Tap to change color; last tap closes"));v.setOnClickListener(w->{if(++i[0]>=colors.length)d.dismiss();else v.setBackgroundColor(colors[i[0]]);});d.setContentView(v);d.show();});
+        action("Touch test",()->{android.app.Dialog d=new android.app.Dialog(this,android.R.style.Theme_Black_NoTitleBar_Fullscreen);HardwareExtras.Touch v=new HardwareExtras.Touch(this);d.setContentView(v);d.show();});
+    }
+    private void showMenu(View anchor){PopupMenu p=new PopupMenu(this,anchor);p.getMenu().add(0,1,0,t("Refresh"));p.getMenu().add(0,2,1,t("AMOLED theme"));p.getMenu().add(0,3,2,t("Language: Turkish / English"));p.getMenu().add(0,4,3,t("Share report"));p.getMenu().add(0,5,4,t("About"));p.setOnMenuItemClickListener(i->{switch(i.getItemId()){case 1:gpu=readGpu();select(selected);break;case 2:getPreferences(0).edit().putBoolean("dark",!dark).apply();recreate();break;case 3:getPreferences(0).edit().putBoolean("turkish",!tr).apply();recreate();break;case 4:new AlertDialog.Builder(this).setTitle(t("Share report")).setMessage(t("Share the currently visible hardware information with an app you choose?")).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->{StringBuilder out=new StringBuilder("OpenDevice 0.1.0-alpha\n");for(Map.Entry<String,String> e:data().entrySet())out.append(e.getKey()).append(": ").append(e.getValue()).append('\n');Intent send=new Intent(Intent.ACTION_SEND);send.setType("text/plain");send.putExtra(Intent.EXTRA_TEXT,out.toString());startActivity(Intent.createChooser(send,t("Share report")));}).show();break;default:new AlertDialog.Builder(this).setTitle("OpenDevice 0.1.0-alpha").setMessage(t("Open-source Android hardware information. No internet permission or telemetry. Unavailable means the platform did not expose a value.")).setPositiveButton(android.R.string.ok,null).show();}return true;});p.show();}
     private static String clean(String s){return s==null||s.trim().isEmpty()||"unknown".equalsIgnoreCase(s)?NA:s.trim();}
     private static String read(String path){try(BufferedReader r=new BufferedReader(new FileReader(path))){return clean(r.readLine());}catch(Exception e){return NA;}}
     private static String mhz(String path){try{return String.format(Locale.US,"%.0f MHz",Long.parseLong(read(path))/1000.0);}catch(Exception e){return NA;}}
     private static String mib(long bytes){return bytes<0?NA:String.format(Locale.US,"%,d MiB",bytes/1048576);}
     private static int coreCount(){File[] files=new File("/sys/devices/system/cpu").listFiles(f->f.getName().matches("cpu[0-9]+"));return files!=null&&files.length>0?files.length:Runtime.getRuntime().availableProcessors();}
-    private static String socName(){if(Build.VERSION.SDK_INT>=31&&!NA.equals(clean(Build.SOC_MODEL)))return clean(Build.SOC_MANUFACTURER)+" "+clean(Build.SOC_MODEL);return clean(Build.HARDWARE);}
+    private static String socName(){String[] soc=HardwareExtras.soc();if(soc!=null)return soc[0];if(Build.VERSION.SDK_INT>=31&&!NA.equals(clean(Build.SOC_MODEL)))return clean(Build.SOC_MANUFACTURER)+" "+clean(Build.SOC_MODEL);return clean(Build.HARDWARE);}
     private LinkedHashMap<String,String> data(){
         LinkedHashMap<String,String> m=new LinkedHashMap<>();
         switch(selected){
             case 0:
-                m.put("SoC",socName());m.put("CPU cores",String.valueOf(coreCount()));m.put("ABI",android.text.TextUtils.join(", ",Build.SUPPORTED_ABIS));m.put("Hardware",clean(Build.HARDWARE));
+                m.put("SoC",socName());String[] info=HardwareExtras.soc();m.put("CPU microarchitecture",info==null?NA:info[1]);m.put("Process",info==null?NA:info[2]);m.put("CPU utilization",HardwareExtras.percent(extras.sampleCpu()));m.put("GPU utilization",HardwareExtras.percent(extras.sampleGpu()));m.put("Governor",read("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"));m.put("CPU cores",String.valueOf(coreCount()));m.put("ABI",android.text.TextUtils.join(", ",Build.SUPPORTED_ABIS));m.put("Hardware",clean(Build.HARDWARE));
                 for(int i=0;i<coreCount();i++){String base="/sys/devices/system/cpu/cpu"+i+"/cpufreq/";m.put("CPU "+i,mhz(base+"scaling_cur_freq"));m.put("CPU "+i+" max",mhz(base+"cpuinfo_max_freq"));}
                 m.put("GPU vendor",gpu[0]);m.put("GPU renderer",gpu[1]);m.put("OpenGL ES",gpu[2]);break;
             case 1:
@@ -119,16 +143,19 @@ public final class MainActivity extends Activity {
                 m.put("Android version",clean(Build.VERSION.RELEASE));m.put("API level",String.valueOf(Build.VERSION.SDK_INT));m.put("Security patch",clean(Build.VERSION.SECURITY_PATCH));m.put("Build ID",clean(Build.ID));m.put("Kernel",clean(System.getProperty("os.version")));m.put("Architecture",clean(System.getProperty("os.arch")));m.put("Build type",clean(Build.TYPE));m.put("Uptime",android.os.SystemClock.elapsedRealtime()/60000+" min");break;
             case 3:
                 Intent b=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));BatteryManager bm=(BatteryManager)getSystemService(BATTERY_SERVICE);
-                if(b!=null){int level=b.getIntExtra(BatteryManager.EXTRA_LEVEL,-1),scale=b.getIntExtra(BatteryManager.EXTRA_SCALE,-1);m.put("Level",level>=0&&scale>0?Math.round(100f*level/scale)+"%":NA);int status=b.getIntExtra(BatteryManager.EXTRA_STATUS,-1);m.put("Status",status==2?"Charging":status==3?"Discharging":status==4?"Not charging":status==5?"Full":NA);int health=b.getIntExtra(BatteryManager.EXTRA_HEALTH,-1);m.put("Health",health==2?"Good":health==3?"Overheat":health==4?"Dead":health==5?"Over voltage":health==7?"Cold":NA);int temp=b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,Integer.MIN_VALUE),voltage=b.getIntExtra(BatteryManager.EXTRA_VOLTAGE,-1);m.put("Temperature",temp==Integer.MIN_VALUE?NA:String.format(Locale.US,"%.1f °C",temp/10f));m.put("Voltage",voltage>0?voltage+" mV":NA);m.put("Technology",clean(b.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY)));}
+                if(b!=null){int level=b.getIntExtra(BatteryManager.EXTRA_LEVEL,-1),scale=b.getIntExtra(BatteryManager.EXTRA_SCALE,-1);extras.batteryLevel=level>=0&&scale>0?100f*level/scale:Float.NaN;m.put("Level",level>=0&&scale>0?Math.round(100f*level/scale)+"%":NA);int status=b.getIntExtra(BatteryManager.EXTRA_STATUS,-1);m.put("Status",status==2?"Charging":status==3?"Discharging":status==4?"Not charging":status==5?"Full":NA);int health=b.getIntExtra(BatteryManager.EXTRA_HEALTH,-1);m.put("Health",health==2?"Good":health==3?"Overheat":health==4?"Dead":health==5?"Over voltage":health==7?"Cold":NA);int temp=b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,Integer.MIN_VALUE),voltage=b.getIntExtra(BatteryManager.EXTRA_VOLTAGE,-1);extras.batteryTemp=temp==Integer.MIN_VALUE?Float.NaN:temp/10f;m.put("Temperature",temp==Integer.MIN_VALUE?NA:String.format(Locale.US,"%.1f °C",temp/10f));m.put("Voltage",voltage>0?voltage+" mV":NA);m.put("Technology",clean(b.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY)));}
                 else m.put("Battery",NA);
                 if(bm!=null){long cur=bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW), charge=bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);m.put("Current",cur==Long.MIN_VALUE?NA:String.format(Locale.US,"%.1f mA",cur/1000.0));m.put("Remaining charge",charge<0?NA:String.format(Locale.US,"%.1f mAh",charge/1000.0));}break;
             case 4:
-                SensorManager sm=(SensorManager)getSystemService(SENSOR_SERVICE);if(sm!=null){int idx=1;for(Sensor s:sm.getSensorList(Sensor.TYPE_ALL))m.put("Sensor "+idx++,s.getName()+"\n"+s.getVendor());if(m.isEmpty())m.put("Sensors",NA);}break;
+                SensorManager sm=(SensorManager)getSystemService(SENSOR_SERVICE);if(sm!=null){int idx=1;for(Sensor s:sm.getSensorList(Sensor.TYPE_ALL))m.put("Sensor "+idx++,s.getName()+"\n"+s.getVendor());if(m.isEmpty())m.put("Sensors",NA);for(Map.Entry<Integer,Sensor> e:activeSensors.entrySet())m.put(e.getValue().getName()+" (live)",readings.containsKey(e.getKey())?readings.get(e.getKey()):NA);}break;
             case 5:
                 try{StatFs fs=new StatFs(Environment.getDataDirectory().getPath());m.put("Data volume total",mib(fs.getTotalBytes()));m.put("Data volume free",mib(fs.getAvailableBytes()));}catch(Exception e){m.put("Data volume",NA);}break;
             case 6:
                 if(Build.VERSION.SDK_INT>=29){android.os.PowerManager pm=(android.os.PowerManager)getSystemService(POWER_SERVICE);int status=pm.getCurrentThermalStatus();String[] names={"None","Light","Moderate","Severe","Critical","Emergency","Shutdown"};m.put("Thermal status",status>=0&&status<names.length?names[status]:NA);}else m.put("Thermal status",NA);
                 m.put("CPU temperature", "Not exposed by public Android API");break;
+            case 7:
+                m.put("GPU vendor",gpu[0]);m.put("GPU renderer",gpu[1]);m.put("OpenGL ES",gpu[2]);m.put("Declared OpenGL ES",((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getDeviceConfigurationInfo().getGlEsVersion());HardwareExtras.graphics(this,m);break;
+            case 8: m.put("Tests","Manual diagnostics");break;
         }
         return m;
     }
