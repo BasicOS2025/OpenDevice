@@ -10,6 +10,9 @@ android {
         versionName '0.1.0-alpha'
     }
     sourceSets { main.java.srcDir '../shared/src/main/java' }
+    buildTypes {
+        release { signingConfig = null }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

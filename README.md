@@ -23,10 +23,10 @@ See [customization](docs/customization.md) and [hardware data](docs/hardware-sou
 JDK 17, Gradle 8.9, Android SDK 35.
 
 ```sh
-gradle :app:assembleDebug :app:lintDebug :legacy:assembleDebug
+gradle :app:assembleRelease :legacy:assembleRelease :app:lintRelease :legacy:lintRelease
 ```
 
-Modern: minSdk 23, targetSdk 35. Legacy: minSdk 8, targetSdk 22, both APKs use application ID `org.basicos.opendevice` (they are alternatives, not side-by-side installs). Android 14+ may reject the low-target Legacy APK; use Modern on newer devices. Changing the application ID means the old package is not upgraded in place. The Legacy target is an experimental compatibility goal, not verified on Android 2.2. CI builds release APKs and signs both with the same permanent keystore, checking the pinned SHA-256 signing certificate before uploading. Configure repository secrets once using [signing instructions](docs/signing.md). No debug or unsigned APKs are uploaded by CI. Build and device compatibility are not yet verified. [F-Droid preparation](docs/fdroid.md).
+Modern: minSdk 23, targetSdk 35. Legacy: minSdk 8, targetSdk 22, both APKs use application ID `org.basicos.opendevice` (they are alternatives, not side-by-side installs). Android 14+ may reject the low-target Legacy APK; use Modern on newer devices. Changing the application ID means the old package is not upgraded in place. The Legacy target is an experimental compatibility goal, not verified on Android 2.2. CI produces completely unsigned release APKs for both variants, without debug signing, keystore generation or signing secrets. Android will not normally install these APKs until they are signed separately. See [unsigned build policy](docs/signing.md). Build and device compatibility are not yet verified. [F-Droid preparation](docs/fdroid.md).
 
 ## License
 
