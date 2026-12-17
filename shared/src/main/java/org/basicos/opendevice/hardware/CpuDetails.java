@@ -202,5 +202,7 @@ public final class CpuDetails {
         public float app(){long now=android.os.SystemClock.elapsedRealtime(),cpu=android.os.Process.getElapsedCpuTime();float v=Float.NaN;if(oldWall>=0&&now>oldWall&&cpu>=oldApp){v=100f*(cpu-oldApp)/(now-oldWall)/Math.max(1,Runtime.getRuntime().availableProcessors());v=Math.min(100f,Math.max(0f,v));}oldApp=cpu;oldWall=now;return v;}
     }
     public static long currentKhz(int cpu){String c=ROOT+"cpu"+cpu+"/cpufreq/";String p=policy(cpu,policies());long cur=freq(c,p,"cpuinfo_cur_freq");if(cur<0)cur=freq(c,p,"scaling_cur_freq");return cur;}
+    /** Fallback when /proc/stat is blocked: one-minute load average normalized to logical CPUs. Lagging average, not instantaneous. */
+    public static String loadAverage(){String[] v=read("/proc/loadavg").split("\\s+");if(v.length<1||v[0].isEmpty())return NA;try{double one=Double.parseDouble(v[0]);int cores=Math.max(1,Runtime.getRuntime().availableProcessors());return String.format(Locale.US,"%.1f%%",Math.min(100.0,100.0*one/cores));}catch(Exception e){return NA;}}
     public static String percent(float v){return Float.isNaN(v)?NA:String.format(Locale.US,"%.1f%%",v);}
 }
