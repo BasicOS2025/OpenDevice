@@ -31,7 +31,7 @@ public final class CpuDetails {
         {"exynos9810|s5e9810|universal9810","Samsung Exynos 9810","Mongoose M3 / Cortex-A55","10"},
         {"exynos9820|s5e9820|universal9820","Samsung Exynos 9820","Mongoose M4 / Cortex-A75 / A55","8"},
         {"exynos9825|s5e9825|universal9825","Samsung Exynos 9825","Mongoose M4 / Cortex-A75 / A55","7"},
-        {"exynos990|exynos9830|s5e9830|universal9830","Samsung Exynos 990","Mongoose M5 / Cortex-A76 / A55","7"},
+        {"exynos990|exynos9830|s5e9830|universal9830|universal990","Samsung Exynos 990","Mongoose M5 / Cortex-A76 / A55","7"},
         {"exynos2100|s5e9840","Samsung Exynos 2100","Cortex-X1 / A78 / A55","5"},
         {"exynos2200|s5e9925","Samsung Exynos 2200","Cortex-X2 / A710 / A510","4"},
         {"exynos2400|s5e9945","Samsung Exynos 2400","Cortex-X4 / A720 / A520","4"},
@@ -203,6 +203,6 @@ public final class CpuDetails {
     }
     public static long currentKhz(int cpu){String c=ROOT+"cpu"+cpu+"/cpufreq/";String p=policy(cpu,policies());long cur=freq(c,p,"cpuinfo_cur_freq");if(cur<0)cur=freq(c,p,"scaling_cur_freq");return cur;}
     /** Fallback when /proc/stat is blocked: one-minute load average normalized to logical CPUs. Lagging average, not instantaneous. */
-    public static String loadAverage(){String[] v=read("/proc/loadavg").split("\\s+");if(v.length<1||v[0].isEmpty())return NA;try{double one=Double.parseDouble(v[0]);int cores=Math.max(1,Runtime.getRuntime().availableProcessors());return String.format(Locale.US,"%.1f%%",Math.min(100.0,100.0*one/cores));}catch(Exception e){return NA;}}
+    public static String loadAverage(){String[] v=read("/proc/loadavg").split("\\s+");if(v.length<1||v[0].length()==0)return NA;try{double one=Double.parseDouble(v[0]);int cores=Math.max(1,Runtime.getRuntime().availableProcessors());return String.format(Locale.US,"%.1f%%",Math.min(100.0,100.0*one/cores));}catch(Exception e){return NA;}}
     public static String percent(float v){return Float.isNaN(v)?NA:String.format(Locale.US,"%.1f%%",v);}
 }
