@@ -141,7 +141,14 @@ public final class CpuDetails {
         {"kirin655","HiSilicon Kirin 655","Cortex-A53","16"},
         {"kirin659","HiSilicon Kirin 659","Cortex-A53","16"},
         {"kirin950","HiSilicon Kirin 950","Cortex-A72 / A53","16"},
-        {"kirin955","HiSilicon Kirin 955","Cortex-A72 / A53","16"}
+        {"kirin955","HiSilicon Kirin 955","Cortex-A72 / A53","16"},
+        {"sdm630|snapdragon630","Qualcomm Snapdragon 630","Kryo 260","14"},
+        {"sm7150|snapdragon732g|snapdragon730g","Qualcomm Snapdragon 730G/732G","Kryo 470","8"},
+        {"mt6768|heliog85|heliog80","MediaTek Helio G85","Cortex-A75 / A55","12"},
+        {"exynos1080|s5e1080","Samsung Exynos 1080","Cortex-A78 / A55","5"},
+        {"exynos1200|s5e1200","Samsung Exynos 1200","Cortex-A78 / A55","5"},
+        {"sc9863a|sc9863|ums9863","UNISOC SC9863A","Cortex-A55","28"},
+        {"sc7731e|sc7731","UNISOC SC7731E","Cortex-A7","28"}
     };
     private CpuDetails(){}
     private static String read(String path){BufferedReader r=null;try{r=new BufferedReader(new FileReader(path));String s=r.readLine();return s==null?"":s.trim();}catch(Exception e){return "";}finally{if(r!=null)try{r.close();}catch(Exception ignored){}}}
