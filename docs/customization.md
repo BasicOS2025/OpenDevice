@@ -1,6 +1,6 @@
 # Customization
 
-Overflow menu > Customize. All preferences stay on the device.
+Overflow menu > Customize. All preferences stay on the device. Overflow menu > Stress tests runs the CPU and GPU stress tests (see stress-tests.md).
 
 - Light and AMOLED themes, custom #RRGGBB accent.
 - Font scaling, compact rows and row dividers.

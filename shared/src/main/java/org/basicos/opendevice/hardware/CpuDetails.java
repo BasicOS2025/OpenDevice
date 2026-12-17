@@ -71,7 +71,7 @@ public final class CpuDetails {
         if(!"0x41".equals(implementer))return null;
         try{switch(Integer.decode(value)){
             case 0xc07:return "Cortex-A7";case 0xc08:return "Cortex-A8";case 0xc09:return "Cortex-A9";case 0xc0f:return "Cortex-A15";
-            case 0xd03:return "Cortex-A53";case 0xd04:return "Cortex-A35";case 0xd05:return "Cortex-A55";case 0xd07:return "Cortex-A57";case 0xd08:return "Cortex-A72";case 0xd09:return "Cortex-A73";case 0xd0a:return "Cortex-A75";case 0xd0b:return "Cortex-A76";case 0xd0d:return "Cortex-A77";case 0xd41:return "Cortex-A78";case 0xd44:return "Cortex-X1";case 0xd46:return "Cortex-A510";case 0xd47:return "Cortex-A710";case 0xd48:return "Cortex-X2";case 0xd4d:return "Cortex-A715";case 0xd4e:return "Cortex-X3";case 0xd80:return "Cortex-A520";case 0xd81:return "Cortex-A720";case 0xd82:return "Cortex-X4";default:return null;
+            case 0xd03:return "Cortex-A53";case 0xd04:return "Cortex-A35";case 0xd05:return "Cortex-A55";case 0xd07:return "Cortex-A57";case 0xd08:return "Cortex-A72";case 0xd09:return "Cortex-A73";case 0xd0a:return "Cortex-A75";case 0xd0b:return "Cortex-A76";case 0xd0d:return "Cortex-A77";case 0xd41:return "Cortex-A78";case 0xd44:return "Cortex-X1";case 0xd46:return "Cortex-A510";case 0xd47:return "Cortex-A710";case 0xd48:return "Cortex-X2";case 0xd4d:return "Cortex-A715";case 0xd4e:return "Cortex-X3";case 0xd80:return "Cortex-A520";case 0xd81:return "Cortex-A720";case 0xd82:return "Cortex-X4";case 0xd85:return "Cortex-X925";case 0xd87:return "Cortex-A725";default:return null;
         }}catch(Exception e){return null;}
     }
     public static boolean isExynos990(){String[] s=soc();return s!=null&&"Samsung Exynos 990".equals(s[0]);}
