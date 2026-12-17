@@ -173,12 +173,12 @@ public final class CpuDetails {
     public static boolean isExynos990(){String[] s=soc();return s!=null&&"Samsung Exynos 990".equals(s[0]);}
     public static void ratedSpecs(Map<String,String> m){if(isExynos990()){
         m.put("CPU rated configuration","4 × Cortex-A55 @ 2.00 GHz / 2 × Cortex-A76 @ 2.50 GHz / 2 × Exynos M5 @ 2.73 GHz");
-        m.put("CPU rated maximum clock","2730 MHz (specification)");
+        m.put("CPU rated maximum clock","2.73 GHz (specification)");
         m.put("GPU model (specification)","Mali-G77 MP11");
     }}
     public static String architecture(){String[] known=soc();if(known!=null)return known[1];Set<String> names=new LinkedHashSet<String>();BufferedReader r=null;try{r=new BufferedReader(new FileReader("/proc/cpuinfo"));String line,impl="";int n=0;while(n++<1024&&(line=r.readLine())!=null){int at=line.indexOf(':');if(at<0)continue;String key=line.substring(0,at).trim(),v=line.substring(at+1).trim();if("CPU implementer".equalsIgnoreCase(key))impl=v.toLowerCase(Locale.US);else if("CPU part".equalsIgnoreCase(key)){String p=part(impl,v);if(p!=null)names.add(p);}}}catch(Exception e){}finally{if(r!=null)try{r.close();}catch(Exception ignored){}}StringBuilder b=new StringBuilder();for(String n:names){if(b.length()>0)b.append(" / ");b.append(n);}return b.length()==0?NA:b.toString();}
     private static long number(String path){try{long n=Long.parseLong(read(path));return n>0?n:-1;}catch(Exception e){return -1;}}
-    private static String mhz(long n){return n>0?String.format(Locale.US,"%.0f MHz",n/1000.0):NA;}
+    private static String mhz(long n){return n>0?String.format(Locale.US,"%.2f GHz",n/1000000.0):NA;}
     private static boolean containsCpu(String list,int cpu){for(String item:list.split("[ ,]+"))try{String[] range=item.split("-");int a=Integer.parseInt(range[0]),b=range.length==2?Integer.parseInt(range[1]):a;if(cpu>=a&&cpu<=b)return true;}catch(Exception ignored){}return false;}
     private static File[] policies(){File[] a=new File(ROOT+"cpufreq").listFiles();return a==null?new File[0]:a;}
     private static String policy(int cpu,File[] policies){for(File p:policies){if(!p.getName().matches("policy[0-9]+"))continue;String ids=read(p.getPath()+"/related_cpus");if(ids.length()==0)ids=read(p.getPath()+"/affected_cpus");if(containsCpu(ids,cpu)||p.getName().equals("policy"+cpu))return p.getPath()+"/";}return "";}
@@ -201,5 +201,6 @@ public final class CpuDetails {
         public float system(){try{String[] v=read("/proc/stat").split("\\s+");if(v.length<5||!"cpu".equals(v[0]))return Float.NaN;long total=0;for(int i=1;i<Math.min(v.length,9);i++)total+=Long.parseLong(v[i]);long idle=Long.parseLong(v[4])+(v.length>5?Long.parseLong(v[5]):0);float result=Float.NaN;if(oldTotal>=0&&total>oldTotal&&idle>=oldIdle){float n=100f*(1f-(float)(idle-oldIdle)/(total-oldTotal));if(n>=0&&n<=100)result=n;}oldTotal=total;oldIdle=idle;return result;}catch(Exception e){return Float.NaN;}}
         public float app(){long now=android.os.SystemClock.elapsedRealtime(),cpu=android.os.Process.getElapsedCpuTime();float v=Float.NaN;if(oldWall>=0&&now>oldWall&&cpu>=oldApp){v=100f*(cpu-oldApp)/(now-oldWall)/Math.max(1,Runtime.getRuntime().availableProcessors());v=Math.min(100f,Math.max(0f,v));}oldApp=cpu;oldWall=now;return v;}
     }
+    public static long currentKhz(int cpu){String c=ROOT+"cpu"+cpu+"/cpufreq/";String p=policy(cpu,policies());long cur=freq(c,p,"cpuinfo_cur_freq");if(cur<0)cur=freq(c,p,"scaling_cur_freq");return cur;}
     public static String percent(float v){return Float.isNaN(v)?NA:String.format(Locale.US,"%.1f%%",v);}
 }

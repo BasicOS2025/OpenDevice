@@ -16,8 +16,10 @@ final class HardwareExtras {
     private static String read(String p){try(BufferedReader r=new BufferedReader(new FileReader(p))){String s=r.readLine();return s==null?"":s.trim();}catch(Exception e){return "";}}
     static String[] soc(){return org.basicos.opendevice.hardware.CpuDetails.soc();}
     private final org.basicos.opendevice.hardware.CpuDetails.Usage usage=new org.basicos.opendevice.hardware.CpuDetails.Usage();
-    float sampleCpu(){return cpuLoad=usage.system();}
-    float sampleAppCpu(){return usage.app();}
+    private long lastCpuSample=-1000,lastAppSample=-1000;private float appLoad=Float.NaN;
+    // Samples are delta-based; repeated calls within the window return the last value instead of resetting the baseline.
+    float sampleCpu(){long now=android.os.SystemClock.elapsedRealtime();if(now-lastCpuSample<400)return cpuLoad;lastCpuSample=now;return cpuLoad=usage.system();}
+    float sampleAppCpu(){long now=android.os.SystemClock.elapsedRealtime();if(now-lastAppSample<400)return appLoad;lastAppSample=now;return appLoad=usage.app();}
     float sampleGpu(){return gpuLoad=PublicHardware.gpuLoad();}
     static String percent(float f){return Float.isNaN(f)?NA:String.format(Locale.US,"%.1f%%",f);}
     static void graphics(Context c,Map<String,String> m){String version=NA,level=NA;for(FeatureInfo f:c.getPackageManager().getSystemAvailableFeatures()){if("android.hardware.vulkan.version".equals(f.name)&&Build.VERSION.SDK_INT>=24)version=(f.version>>>22)+"."+((f.version>>>12)&1023)+"."+(f.version&4095);if("android.hardware.vulkan.level".equals(f.name)&&Build.VERSION.SDK_INT>=24)level=String.valueOf(f.version);}m.put("Declared Vulkan version",version);m.put("Vulkan hardware level",level);}

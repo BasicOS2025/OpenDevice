@@ -10,7 +10,6 @@ import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import javax.microedition.khronos.egl.*;
 import org.basicos.opendevice.hardware.CpuDetails;
 
@@ -70,16 +69,8 @@ final class StressTest {
                 try{Thread.sleep(1000);}catch(InterruptedException e){break;}
                 long total=0;for(long c:counts)total+=c;
                 perSecond.add(total-prev);prev=total;
-                Map<String,String> m=new java.util.LinkedHashMap<>();
-                CpuDetails.frequencies(m);
                 double sum=0;int cores=0;
-                for(int i=0;i<n;i++){
-                    String v=m.get("CPU "+i);
-                    if(v==null)continue;
-                    String digits=v.replaceAll("[^0-9]","");
-                    if(digits.isEmpty())continue;
-                    sum+=Double.parseDouble(digits);cores++;
-                }
+                for(int i=0;i<n;i++){long khz=CpuDetails.currentKhz(i);if(khz>0){sum+=khz/1000.0;cores++;}}
                 if(cores>0){double avg=sum/cores;minMHz=Math.min(minMHz,avg);maxMHz=Math.max(maxMHz,avg);}
                 endThermal=thermal(ctx);
                 if(endThermal>=THERMAL_STOP){stoppedHot=true;break;}
@@ -103,7 +94,7 @@ final class StressTest {
             double drop=first>0?100.0*(1-last/first):0;
             b.append(l(tr,"First 3 s vs last 3 s: ","İlk 3 sn / son 3 sn: ")).append(String.format(Locale.US,"%.1f%% drop",drop)).append('\n');
         }
-        if(maxMHz>0)b.append(l(tr,"Average core clock: ","Ortalama çekirdek frekansı: ")).append(String.format(Locale.US,"%.0f – %.0f MHz",minMHz,maxMHz)).append('\n');
+        if(maxMHz>0)b.append(l(tr,"Average core clock: ","Ortalama çekirdek frekansı: ")).append(String.format(Locale.US,"%.2f – %.2f GHz",minMHz/1000.0,maxMHz/1000.0)).append('\n');
         else b.append(l(tr,"Core clock: ","Çekirdek frekansı: ")).append(l(tr,"Unavailable","Kullanılamıyor")).append('\n');
         b.append(l(tr,"Thermal status: ","Termal durum: ")).append(thermalName(startT)).append(" → ").append(thermalName(endT)).append('\n');
         if(hot)b.append(l(tr,"Stopped early: critical thermal status.","Erken durdu: kritik termal durum.")).append('\n');
