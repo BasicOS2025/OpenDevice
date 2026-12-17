@@ -144,7 +144,7 @@ public final class CpuDetails {
         {"kirin955","HiSilicon Kirin 955","Cortex-A72 / A53","16"},
         {"sdm630|snapdragon630","Qualcomm Snapdragon 630","Kryo 260","14"},
         {"sm7150|snapdragon732g|snapdragon730g","Qualcomm Snapdragon 730G/732G","Kryo 470","8"},
-        {"mt6768|heliog85|heliog80","MediaTek Helio G85","Cortex-A75 / A55","12"},
+        {"mt6768","MediaTek MT6768","Cortex-A75 / A55","12"},
         {"exynos1080|s5e1080","Samsung Exynos 1080","Cortex-A78 / A55","5"},
         {"exynos1200|s5e1200","Samsung Exynos 1200","Cortex-A78 / A55","5"},
         {"sc9863a|sc9863|ums9863","UNISOC SC9863A","Cortex-A55","28"},
